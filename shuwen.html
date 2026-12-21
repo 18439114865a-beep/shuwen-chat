@@ -639,6 +639,7 @@ async function send(){
  const payload={model:data.model,messages:context(j.book,j.parent.id,q),stream:true};
  if(data.effort)payload.reasoning_effort=data.effort;
  if(data.fast)payload.service_tier='priority';
+ if(/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\b|^https:\/\/api\.openai\.com\b/.test(data.url))payload.prompt_cache_key='shuwen-'+j.book.rootId;
  const res=await fetch(data.url+'/chat/completions',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json',...(secret?{Authorization:'Bearer '+secret}:{})},body:JSON.stringify(payload),signal:j.control.signal});
  if(!res.ok){let detail='';try{const ej=await res.json();detail=ej?.error?.message||ej?.detail||''}catch{}throw Error('HTTP '+res.status+' · '+(detail||{401:'请检查 API 密钥',403:'请检查模型权限',404:'请检查接口地址和模型名',429:'请求过多或额度不足',502:'本地上游代理未运行或不可达',503:'未启用本地反代，请在「模型设置」中配置你的 API'}[res.status]||'请检查模型名称与服务商设置'));}
  if((res.headers.get('content-type')||'').includes('application/json'))j.answer=(await res.json()).choices?.[0]?.message?.content||'';
@@ -650,7 +651,7 @@ async function send(){
  if(!line.startsWith('data:'))continue;line=line.slice(5).trim();if(line==='[DONE]'){end=true;break}if(!line)continue;
  const item=JSON.parse(line);if(item.error)throw Error('服务商返回错误，请检查模型设置。');const delta=item.choices?.[0]?.delta?.content;if(typeof delta==='string')j.answer+=delta
  }
- if(!task)task=requestAnimationFrame(()=>{task=null;const e=$('live')?.lastElementChild;if(!e||job!==j)return;const s=$('thread'),bottom=s.scrollHeight-s.scrollTop-s.clientHeight<90;e.textContent=j.answer||'正在等待模型回答…';if(bottom)s.scrollTop=s.scrollHeight});
+ if(!task)task=setTimeout(()=>{task=null;const e=$('live')?.lastElementChild;if(!e||job!==j)return;const s=$('thread'),bottom=s.scrollHeight-s.scrollTop-s.clientHeight<120;if(j.answer)md(e,j.answer);else e.textContent='正在等待模型回答…';if(bottom)s.scrollTop=s.scrollHeight},100);
  if(done)break
  }
  }
@@ -658,7 +659,7 @@ async function send(){
  job=null;finish(j.book,j.parent,q,j.answer)
  }catch(err){
  job=null;render();note(err.name==='AbortError'?'已停止，原问题仍在草稿中':err instanceof TypeError?'无法连接。请检查网络和接口是否允许浏览器跨域访问。':err.message)
- }finally{if(task)cancelAnimationFrame(task)}
+ }finally{if(task)clearTimeout(task)}
 }
 $('send').onclick=send;$('draft').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!job){e.preventDefault();send()}};
 function download(ext,content){
@@ -811,7 +812,7 @@ async function transcribeApi(blob){
  let res=await run('gpt-4o-transcribe');
  if(res.status===400||res.status===404){const r2=await run('whisper-1');if(r2.ok)res=r2}
  if(!res.ok){
-  if([404,405,501,503].includes(res.status))sttDisabledUrl=data.url;
+  if([404,405,501,502,503].includes(res.status))sttDisabledUrl=data.url;
   let detail='';try{const j=await res.json();detail=j?.error?.message||j?.detail||''}catch{}
   throw Error(detail||('转写失败 HTTP '+res.status));
  }

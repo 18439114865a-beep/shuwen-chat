@@ -17,6 +17,7 @@ import http.client
 import json
 import os
 import re
+import socket
 import sys
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -101,6 +102,10 @@ class ShuwenHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def handle(self) -> None:
+        try:
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
         try:
             super().handle()
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -311,6 +316,12 @@ class ShuwenHandler(BaseHTTPRequestHandler):
                 else http.client.HTTPConnection
             )
             conn = conn_cls(server.upstream_host, server.upstream_port, timeout=300.0)
+            conn.connect()
+            if conn.sock is not None:
+                try:
+                    conn.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                except OSError:
+                    pass
             conn.request(method, target_path, body=req_body, headers=forward_headers)
             resp = conn.getresponse()
 
@@ -334,7 +345,7 @@ class ShuwenHandler(BaseHTTPRequestHandler):
                     self.send_header("X-Accel-Buffering", "no")
                 self.end_headers()
                 while True:
-                    chunk = resp.read1(4096)
+                    chunk = resp.read1(1024)
                     if not chunk:
                         break
                     self.wfile.write(f"{len(chunk):x}\r\n".encode("ascii"))
