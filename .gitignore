@@ -1,0 +1,22 @@
+# Runtime artifacts
+staged/
+server.log
+server-error.log
+server.pid
+*.log
+*.pid
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.lnk
+*.url
+.vscode/
+.idea/
