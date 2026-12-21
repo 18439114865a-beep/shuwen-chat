@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
-树问（Shuwen）· 零依赖本地服务、实时伴侣推送（SSE）与通用 OpenAI 兼容反代
+树问（Shuwen）· Codex 实时伴侣本地服务（零外部依赖）
 
 核心能力：
-1. 托管分支对话页面 (shuwen.html)，支持独立对话模式与 Codex 实时伴侣模式
-2. 同源反向代理 /v1/* 至本地上游服务（默认 codex-lb http://127.0.0.1:2455，或 Ollama，或 --upstream none）
-3. Codex 实时伴侣接口：
+1. 托管树状伴侣导航页面 (shuwen.html)
+2. Codex 实时伴侣接口：
    - GET  /api/events                             SSE 实时事件流（新树、增量挂载子节点、反向定位高亮）
    - POST /api/trees/stage                        创建/推送完整对话树并广播 tree_opened 事件
    - GET  /api/trees/staged/<id>                  读取已暂存的对话树
@@ -21,7 +20,6 @@
 from __future__ import annotations
 
 import argparse
-import http.client
 import json
 import os
 import queue
@@ -45,18 +43,6 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 import codex_bridge  # noqa: E402
-
-HOP_BY_HOP_HEADERS = {
-    "connection",
-    "keep-alive",
-    "proxy-authenticate",
-    "proxy-authorization",
-    "te",
-    "trailers",
-    "transfer-encoding",
-    "upgrade",
-    "host",
-}
 
 
 def _short_title(text: str, limit: int = 28) -> str:
@@ -95,7 +81,6 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
         self,
         server_address: tuple[str, int],
         handler_cls,
-        upstream_url: str | None,
         html_path: Path,
         staged_dir: Path,
     ):
@@ -108,24 +93,6 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
         self.state_lock = threading.RLock()
         self.sse_clients: list[queue.Queue[str]] = []
         self.active_state: dict[str, Any] = {}
-
-        if upstream_url and upstream_url.lower() != "none":
-            parsed = urlsplit(upstream_url)
-            if parsed.scheme not in ("http", "https") or not parsed.hostname:
-                raise ValueError(f"Invalid upstream URL: {upstream_url}")
-            self.upstream_url: str | None = upstream_url.rstrip("/")
-            self.upstream_scheme: str | None = parsed.scheme
-            self.upstream_host: str | None = parsed.hostname
-            self.upstream_port: int | None = parsed.port or (
-                443 if parsed.scheme == "https" else 80
-            )
-            self.upstream_base_path: str = parsed.path.rstrip("/")
-        else:
-            self.upstream_url = None
-            self.upstream_scheme = None
-            self.upstream_host = None
-            self.upstream_port = None
-            self.upstream_base_path = ""
 
         super().__init__(server_address, handler_cls)
 
@@ -252,34 +219,6 @@ class ShuwenHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
         self.wfile.flush()
 
-    def _check_upstream_health(self) -> bool:
-        server: ShuwenHTTPServer = self.server  # type: ignore[assignment]
-        if not server.upstream_url or not server.upstream_host or not server.upstream_port:
-            return False
-        for probe in ("/health", "/v1/models"):
-            conn: http.client.HTTPConnection | None = None
-            try:
-                conn_cls = (
-                    http.client.HTTPSConnection
-                    if server.upstream_scheme == "https"
-                    else http.client.HTTPConnection
-                )
-                conn = conn_cls(server.upstream_host, server.upstream_port, timeout=1.5)
-                conn.request("GET", f"{server.upstream_base_path}{probe}")
-                resp = conn.getresponse()
-                resp.read()
-                if 200 <= resp.status < 300:
-                    return True
-            except Exception:
-                pass
-            finally:
-                if conn is not None:
-                    try:
-                        conn.close()
-                    except Exception:
-                        pass
-        return False
-
     def _handle_sse_events(self) -> None:
         server: ShuwenHTTPServer = self.server  # type: ignore[assignment]
         q: queue.Queue[str] = queue.Queue(maxsize=64)
@@ -353,7 +292,7 @@ class ShuwenHandler(BaseHTTPRequestHandler):
         )
 
         node_count = max(0, len(tree.get("nodes", {})) - 1)
-        url = f"http://{server.bind_host}:{server.bind_port}/?mode=companion&import={stage_id}"
+        url = f"http://{server.bind_host}:{server.bind_port}/?import={stage_id}"
         self._send_json(
             200,
             {
@@ -451,7 +390,7 @@ class ShuwenHandler(BaseHTTPRequestHandler):
                             "node_id": new_id,
                             "title": title,
                             "live_listeners": listeners,
-                            "url": f"http://{server.bind_host}:{server.bind_port}/?mode=companion",
+                            "url": f"http://{server.bind_host}:{server.bind_port}/",
                         },
                     )
                     return
@@ -512,7 +451,7 @@ class ShuwenHandler(BaseHTTPRequestHandler):
                 "node_id": new_id,
                 "title": title,
                 "live_listeners": listeners,
-                "url": f"http://{server.bind_host}:{server.bind_port}/?mode=companion&import={target_tid}",
+                "url": f"http://{server.bind_host}:{server.bind_port}/?import={target_tid}",
             },
         )
 
@@ -665,116 +604,9 @@ class ShuwenHandler(BaseHTTPRequestHandler):
             return
         self._send_json(200, tree)
 
-    def _proxy_v1(self, method: str) -> None:
-        server: ShuwenHTTPServer = self.server  # type: ignore[assignment]
-        if not server.upstream_url or not server.upstream_host or not server.upstream_port:
-            self._send_json(
-                503,
-                {
-                    "error": {
-                        "message": "当前以无反代模式启动（--upstream none），请在页面右上角「模型设置」中配置你的 OpenAI 兼容 API 地址与密钥。",
-                        "type": "upstream_disabled",
-                    }
-                },
-            )
-            return
-
-        content_length = int(self.headers.get("Content-Length", "0") or "0")
-        req_body = self.rfile.read(content_length) if content_length > 0 else None
-
-        forward_headers: dict[str, str] = {}
-        for k, v in self.headers.items():
-            lk = k.lower()
-            if lk in HOP_BY_HOP_HEADERS or lk in (
-                "origin",
-                "referer",
-                "accept-encoding",
-            ):
-                continue
-            forward_headers[k] = v
-        forward_headers["Accept-Encoding"] = "identity"
-        if req_body is not None:
-            forward_headers["Content-Length"] = str(len(req_body))
-
-        target_path = f"{server.upstream_base_path}{self.path}"
-        conn: http.client.HTTPConnection | None = None
-        try:
-            conn_cls = (
-                http.client.HTTPSConnection
-                if server.upstream_scheme == "https"
-                else http.client.HTTPConnection
-            )
-            conn = conn_cls(server.upstream_host, server.upstream_port, timeout=300.0)
-            conn.connect()
-            if conn.sock is not None:
-                try:
-                    conn.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                except OSError:
-                    pass
-            conn.request(method, target_path, body=req_body, headers=forward_headers)
-            resp = conn.getresponse()
-
-            content_type = resp.getheader("Content-Type", "")
-            is_sse = "text/event-stream" in content_type.lower()
-            upstream_length = resp.getheader("Content-Length")
-            use_chunked = is_sse or upstream_length is None
-
-            self.send_response(resp.status, resp.reason)
-            self._send_cors_headers()
-            for k, v in resp.getheaders():
-                lk = k.lower()
-                if lk in HOP_BY_HOP_HEADERS or lk == "content-length":
-                    continue
-                self.send_header(k, v)
-
-            if use_chunked:
-                self.send_header("Transfer-Encoding", "chunked")
-                if is_sse:
-                    self.send_header("Cache-Control", "no-cache")
-                    self.send_header("X-Accel-Buffering", "no")
-                self.end_headers()
-                while True:
-                    chunk = resp.read1(1024)
-                    if not chunk:
-                        break
-                    self.wfile.write(f"{len(chunk):x}\r\n".encode("ascii"))
-                    self.wfile.write(chunk)
-                    self.wfile.write(b"\r\n")
-                    self.wfile.flush()
-                self.wfile.write(b"0\r\n\r\n")
-                self.wfile.flush()
-            else:
-                body = resp.read()
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-                self.wfile.flush()
-
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            pass
-        except Exception as exc:
-            self._send_json(
-                502,
-                {
-                    "error": {
-                        "message": (
-                            f"无法连接本地上游服务 ({server.upstream_url})，"
-                            f"请确认服务已启动，或在右上角「模型设置」中改用其他 API。详情: {exc}"
-                        ),
-                        "type": "upstream_unavailable",
-                    }
-                },
-            )
-        finally:
-            if conn is not None:
-                try:
-                    conn.close()
-                except Exception:
-                    pass
-
     def do_OPTIONS(self) -> None:  # noqa: N802
         path = urlsplit(self.path).path
-        if path.startswith("/v1/") or path.startswith("/api/"):
+        if path.startswith("/api/"):
             self.send_response(204)
             self._send_cors_headers()
             self.send_header("Content-Length", "0")
@@ -798,28 +630,11 @@ class ShuwenHandler(BaseHTTPRequestHandler):
                 200,
                 {
                     "status": "ok",
-                    "service": "shuwen-chat",
-                    "upstream": server.upstream_url,
-                    "upstream_ok": self._check_upstream_health(),
+                    "service": "shuwen-companion",
                     "codex_available": codex_bridge.has_codex_sessions(),
                     "live_listeners": sse_count,
                 },
             )
-            return
-        if path in ("/codex-lb", "/upstream-dashboard"):
-            server = self.server  # type: ignore[assignment]
-            if not server.upstream_url:
-                self._send_json(404, {"error": "未配置本地上游服务"})
-                return
-            dest = (
-                f"{server.upstream_url}/accounts"
-                if path == "/codex-lb"
-                else server.upstream_url
-            )
-            self.send_response(302)
-            self.send_header("Location", dest)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
             return
         if path == "/api/events":
             self._handle_sse_events()
@@ -843,9 +658,6 @@ class ShuwenHandler(BaseHTTPRequestHandler):
             sid = path[len("/api/codex/session/") :].strip("/")
             self._handle_codex_session_tree(sid)
             return
-        if path.startswith("/v1/"):
-            self._proxy_v1("GET")
-            return
         if path == "/favicon.ico":
             self.send_response(204)
             self.send_header("Content-Length", "0")
@@ -868,15 +680,12 @@ class ShuwenHandler(BaseHTTPRequestHandler):
             tid = path[len("/api/companion/trees/") : -len("/nodes")].strip("/")
             self._handle_append_node(tid)
             return
-        if path.startswith("/v1/"):
-            self._proxy_v1("POST")
-            return
         self._send_json(404, {"error": f"Not found: {path}"})
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="树问（Shuwen）本地服务：分支对话界面、Codex 实时伴侣 SSE 推送与 OpenAI 兼容反代"
+        description="树问（Shuwen）Codex 实时伴侣本地服务（SSE 实时建树、引用上下文与反向定位）"
     )
     parser.add_argument(
         "--host",
@@ -889,23 +698,17 @@ def main() -> None:
         default=int(os.environ.get("SHUWEN_PORT", "2456")),
         help="监听端口（默认 2456）",
     )
-    parser.add_argument(
-        "--upstream",
-        default=os.environ.get("SHUWEN_UPSTREAM", "http://127.0.0.1:2455"),
-        help="上游 OpenAI 兼容服务地址，如 codex-lb (http://127.0.0.1:2455)、Ollama (http://127.0.0.1:11434)，或传 none 禁用反代",
-    )
+    parser.add_argument("--upstream", default=None, help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     httpd = ShuwenHTTPServer(
         (args.host, args.port),
         ShuwenHandler,
-        upstream_url=args.upstream,
         html_path=HTML_PATH,
         staged_dir=STAGED_DIR,
     )
-    upstream_desc = httpd.upstream_url or "none (direct API mode)"
     sys.stderr.write(
-        f"[shuwen] Listening on http://{args.host}:{args.port} -> upstream {upstream_desc}\n"
+        f"[shuwen] Companion server listening on http://{args.host}:{args.port}\n"
     )
     sys.stderr.flush()
     try:

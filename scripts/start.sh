@@ -3,7 +3,6 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT="${SHUWEN_PORT:-2456}"
-UPSTREAM="${SHUWEN_UPSTREAM:-http://127.0.0.1:2455}"
 URL="http://127.0.0.1:${PORT}"
 
 if ! curl -fsS "${URL}/health" >/dev/null 2>&1; then
@@ -13,7 +12,7 @@ if ! curl -fsS "${URL}/health" >/dev/null 2>&1; then
     exit 1
   fi
   nohup "${PYTHON_BIN}" "${ROOT_DIR}/server.py" \
-    --host 127.0.0.1 --port "${PORT}" --upstream "${UPSTREAM}" \
+    --host 127.0.0.1 --port "${PORT}" \
     >"${ROOT_DIR}/server.log" 2>"${ROOT_DIR}/server-error.log" &
   echo $! >"${ROOT_DIR}/server.pid"
 

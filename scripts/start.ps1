@@ -1,7 +1,6 @@
 ﻿param(
     [switch]$NoOpen,
-    [int]$Port = 2456,
-    [string]$Upstream = 'http://127.0.0.1:2455'
+    [int]$Port = 2456
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,7 +38,7 @@ if (-not (Test-HttpOk $healthUrl)) {
 
     $serverScript = Join-Path $rootDir 'server.py'
     $proc = Start-Process -FilePath $pythonExe `
-        -ArgumentList @($serverScript, '--host', '127.0.0.1', '--port', "$Port", '--upstream', $Upstream) `
+        -ArgumentList @($serverScript, '--host', '127.0.0.1', '--port', "$Port") `
         -WorkingDirectory $rootDir `
         -WindowStyle Hidden `
         -PassThru `
