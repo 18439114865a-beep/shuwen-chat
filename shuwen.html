@@ -455,7 +455,7 @@ main{min-height:0;flex:1;display:flex;position:relative}aside{width:var(--rail);
 article{padding:24px 1px 22px}article+article{border-top:1px solid var(--rule)}.query{margin:0 0 17px auto;max-width:92%;width:fit-content;padding:10px 16px;background:#edf3f3;border-radius:16px 16px 4px 16px;font-size:15px;overflow-wrap:anywhere}
 .answer{font-size:15px;line-height:1.85;overflow-wrap:anywhere;overflow-x:auto}.answer p,.query p{margin:.45em 0}.query p:first-child,.answer p:first-child{margin-top:0}.query p:last-child,.answer p:last-child{margin-bottom:0}.answer :is(h1,h2,h3){font-size:17px;margin:14px 0 6px}.answer pre{padding:12px;background:var(--paper);overflow:auto;border-radius:8px}.answer td,.answer th{border:1px solid var(--rule);padding:4px 8px}table{border-collapse:collapse}.katex{font-size:1.09em}.katex-display{overflow:auto hidden;padding:4px;margin:.55em 0}
 .label{color:var(--teal);font-weight:600;font-size:13px;margin-bottom:7px}.label .seq{font:12px Consolas;color:var(--sub);font-weight:400}.actions{margin:10px 0 0 -7px}.actions button,.links button{font-size:12px;padding:5px 8px;color:var(--sub)}.actions button:first-child{color:var(--teal);font-weight:600}.links{flex-wrap:wrap;margin-top:12px}.links button{background:var(--paper);max-width:100%;border:1px solid var(--rule)}.links button:hover{background:var(--pale)}.links span{overflow:hidden;text-overflow:ellipsis}
-dialog{width:min(440px,95vw);border:none;border-radius:20px;padding:24px;color:inherit;box-shadow:0 18px 60px #10292330}dialog::backdrop{background:#0a222855}dialog label{display:block;margin:15px 0 6px;font-size:13px;font-weight:600}dialog :is(input,textarea){border:1px solid #c6d6d2;border-radius:9px;padding:9px;width:100%;resize:vertical}dialog p{white-space:pre-line;margin:12px 0}dialog .bottom{justify-content:flex-end;margin-top:16px}#menu button{display:flex;width:100%;justify-content:flex-start;padding:11px}#menu{width:310px}#notice{position:fixed;left:50%;transform:translateX(-50%);bottom:25px;max-width:90%;background:var(--ink);color:white;box-shadow:0 4px 18px #0002;border-radius:10px;padding:10px 16px;z-index:9;pointer-events:none}
+dialog{width:min(440px,95vw);border:none;border-radius:20px;padding:24px;color:inherit;box-shadow:0 18px 60px #10292330}dialog::backdrop{background:#0a222855}dialog label{display:block;margin:15px 0 6px;font-size:13px;font-weight:600}dialog :is(input,textarea){border:1px solid #c6d6d2;border-radius:9px;padding:9px;width:100%;resize:vertical}dialog p{white-space:pre-line;margin:12px 0}dialog .bottom{justify-content:flex-end;margin-top:16px}#menu button{display:flex;width:100%;justify-content:flex-start;padding:11px}#menu{width:310px}#notice{position:fixed;top:72px;right:16px;max-width:min(320px,85vw);background:#182e32e6;color:white;box-shadow:0 4px 14px #0002;border-radius:8px;padding:6px 12px;font-size:12px;z-index:9;pointer-events:none}
 [hidden]{display:none!important}#blank{text-align:center;padding:12vh 4% 0}#blank h2{font-size:25px}#blank p{color:var(--sub)}#blank svg{width:45px;height:45px;color:var(--teal)}#shade,#hide{display:none}
 @media(max-width:800px){aside{display:none;position:absolute;inset:0 auto 0 0;z-index:3;max-width:90vw}main.show aside{display:flex}main.show #shade{display:block;position:absolute;inset:0;background:#0a222844;z-index:2}#hide{display:flex}header{height:57px;padding:0 10px;gap:4px}#logo{width:30px;height:30px}#books{margin-left:0;border:0;padding:3px;max-width:44vw}header strong,header .txt,#line small{display:none}#line{padding:8px 10px;min-height:46px}#thread{padding:0 16px}.actions{gap:2px}.actions button{padding:5px}.query{max-width:98%}}
 @media(min-width:801px){main.show aside{display:none}}
@@ -474,27 +474,27 @@ dialog{width:min(440px,95vw);border:none;border-radius:20px;padding:24px;color:i
 #crumbs button:hover{color:var(--teal);background:#e6f6f5}
 #crumbs button.cur{color:var(--teal);font-weight:600}
 #crumbs .sep{opacity:.45;user-select:none}
-#companionBar{display:flex;align-items:center;gap:10px;padding:10px 18px;border-top:1px solid var(--rule);background:#f8fbfb}
-#companionBar .c-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-#companionBar .c-title{font-size:13px;font-weight:600;color:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#companionBar .c-tip{font-size:12px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#pinBar{display:none;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 18px;border-top:1px solid var(--rule);background:#eef8f6;font-size:12px}
+#pinBar{display:none;flex-wrap:wrap;align-items:center;gap:5px;padding:5px 16px;border-top:1px solid var(--rule);background:#f3faf8;font-size:12px}
 #pinBar.show{display:flex}
-.pin-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:white;border:1px solid #b6dcd5;color:#0f5d54;max-width:210px}
+.pin-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:6px;background:white;border:1px solid #c5ded9;color:#0f5d54;max-width:190px}
 .pin-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pin-chip button{padding:0 2px;font-size:13px;line-height:1;color:var(--sub)}
 .pin-chip button:hover{color:#c53030;background:none}
-.pin-clear{margin-left:auto;font-size:12px;padding:2px 8px;color:var(--sub)}
-.pin-btn{border:1px solid var(--rule)!important;background:white!important;color:var(--sub)!important}
+.pin-clear{margin-left:auto;font-size:12px;padding:2px 7px;color:var(--sub)}
+.pbox{display:inline-block;width:13px;height:13px;border:1.5px solid #8ea6a4;border-radius:2px;background:white;position:relative;flex:none}
+.pbox.on,.pin-btn.on .pbox{border-color:var(--teal);background:var(--teal)}
+.pbox.on::after,.pin-btn.on .pbox::after{content:"";position:absolute;left:3px;top:0;width:4px;height:8px;border:solid #fff;border-width:0 1.8px 1.8px 0;transform:rotate(45deg)}
+.pin-btn{border:1px solid var(--rule)!important;background:white!important;color:var(--sub)!important;gap:5px!important}
 .pin-btn.on{border-color:var(--teal)!important;background:#e6f6f5!important;color:var(--teal)!important;font-weight:600}
-.node .npin{margin-left:4px;padding:2px 5px;border-radius:6px;font-size:12px;opacity:0;transition:opacity .12s}
-.node:hover .npin,.node.on .npin,.node .npin.on{opacity:1}
-.node .npin.on{background:#dff5f3;color:var(--teal)}
+.node .npin{margin-left:6px;width:14px;height:14px;border:1.5px solid #96adaa;border-radius:2px;background:white;position:relative;flex:none;opacity:.55;transition:opacity .12s,border-color .12s}
+.node:hover .npin,.node.on .npin,.node .npin.on{opacity:1;border-color:var(--teal)}
+.node .npin.on{background:var(--teal);border-color:var(--teal)}
+.node .npin.on::after{content:"";position:absolute;left:3.5px;top:.5px;width:4px;height:8px;border:solid #fff;border-width:0 1.8px 1.8px 0;transform:rotate(45deg)}
 .cite-btn{border-color:var(--teal)!important;color:var(--teal)!important;background:#f2fbfa!important;font-weight:500}
 .cite-btn:hover{background:#dff5f3!important}
 @keyframes shuwenPulse{0%{box-shadow:0 0 0 0 #0e8a8a66;background:#e6f6f5}60%{box-shadow:0 0 0 10px #0e8a8a00;background:#f2fbfa}100%{box-shadow:none;background:transparent}}
 .pulse-hi{animation:shuwenPulse 1.4s ease-out;border-radius:10px}
-@media(max-width:800px){#liveBadge{display:none}#companionBar .c-tip{display:none}}
+@media(max-width:800px){#liveBadge{display:none}}
 #codexDlg{width:min(540px,92vw);max-height:80vh;padding:18px 20px;border:1px solid var(--rule);border-radius:14px}
 #codexDlg .bar{margin-bottom:10px}
 #codexList{display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow:auto;margin-top:10px}
@@ -508,11 +508,10 @@ dialog{width:min(440px,95vw);border:none;border-radius:20px;padding:24px;color:i
 <header class="bar"><span id="logo" data-i="GitFork"></span><strong>树问</strong><select id="books" aria-label="切换对话"></select><button id="importCodex" data-i="GitBranch" title="从本机 Codex 对话导入为树"><span class="txt">导入 Codex</span></button><div class="grow"></div><button id="autoBtn" hidden type="button" title="自动监听 Codex 会话日志并零延迟长树（点击可开启或暂停）">自动长树 · 开</button><span id="liveBadge" hidden title="与本地 Codex 伴侣服务的实时同步状态">离线</span><button id="more" data-i="Ellipsis" title="管理对话、导入与导出"></button></header>
 <main><div id="shade"></div><aside><div class="bar"><h2>对话树</h2><small id="count" class="grow"></small><button id="locate" title="定位当前节点" data-i="Focus"></button><button id="hide" title="收起" data-i="X"></button></div>
 <label class="bar find"><span data-i="Search"></span><input id="filter" class="grow" type="search" placeholder="搜索问题或回答" aria-label="搜索当前对话"></label><div id="matches" hidden></div><div id="tree"></div><footer class="bar"><small id="saved">保存在此浏览器</small><button id="backup" data-i="Download">导出整棵树</button></footer></aside>
-<section id="screen"><div class="bar" id="line"><button id="panel" data-i="PanelLeft" title="切换对话树"></button><span id="current" class="grow"></span><small id="depth"></small><button id="pinTop" class="pin-btn" type="button" title="加入/移出引用篮（多选节点后回 Codex 敲 @树 问题，免复制粘贴）">📌 加入引用</button><button id="citeTop" class="cite-btn" type="button" title="备用：复制当前节点引用标签">复制标签</button><button id="rename" title="重命名节点" data-i="Pencil"></button><button id="prune" title="删除此分支" data-i="Trash2"></button></div>
+<section id="screen"><div class="bar" id="line"><button id="panel" data-i="PanelLeft" title="切换对话树"></button><span id="current" class="grow"></span><small id="depth"></small><button id="pinTop" class="pin-btn" type="button" title="勾选加入/移出引用篮（多选节点后回 Codex 敲 @树 问题）"><i class="pbox"></i><span>引用</span></button><button id="citeTop" class="cite-btn" type="button" title="备用：复制当前节点引用标签">复制标签</button><button id="rename" title="重命名节点" data-i="Pencil"></button><button id="prune" title="删除此分支" data-i="Trash2"></button></div>
 <nav id="crumbs" aria-label="节点面包屑路径"></nav>
 <div id="thread"></div>
-<div id="pinBar" aria-label="已标记引用篮"></div>
-<div id="companionBar"><div class="c-info"><span class="c-title" id="cNodeTitle">当前选中：起点</span><span class="c-tip" id="cTip">回 Codex 直接敲「@树 你的问题」即可追问当前节点（免复制粘贴），点 📌 可多选对比</span></div><button id="citeActive" class="primary" type="button" title="将当前节点加入/移出引用篮（免复制粘贴）">📌 加入引用</button></div></section></main>
+<div id="pinBar" aria-label="已标记引用篮"></div></section></main>
 <dialog id="menu"><button id="bookname" data-i="Pencil">重命名对话</button><button id="json" data-i="Download">导出整棵树 · JSON</button><button id="md" data-i="FileDown">导出当前路径 · Markdown</button><button id="load" data-i="Upload">导入对话树 · JSON</button><button id="sample" data-i="BookOpen">打开数学示例</button><button id="menuCodex" data-i="GitBranch">从 Codex 对话导入</button><button id="remove" data-i="Trash2" style="color:#ae3939">删除此对话</button><button id="close" data-i="X">关闭</button></dialog><input id="file" hidden type="file" accept=".json">
 <dialog id="modal"><form id="form"><div class="bar"><h2 id="title" class="grow"></h2><button type="button" id="cancel" data-i="X" title="关闭"></button></div><p id="desc" class="muted"></p><div id="fields"></div><div id="error" style="color:#ab3838"></div><div class="bar bottom"><button type="button" id="back">取消</button><button class="primary" id="ok">保存</button></div></form></dialog>
 <dialog id="codexDlg"><div class="bar"><h2 class="grow">从本机 Codex 对话导入</h2><button type="button" id="codexClose" data-i="X" title="关闭"></button></div><label class="bar find"><span data-i="Search"></span><input id="codexFilter" class="grow" type="search" placeholder="筛选 Codex 对话标题…"></label><div id="codexList"></div></dialog>
@@ -523,7 +522,7 @@ const $=id=>document.getElementById(id), el=(tag,cls='',text='')=>{const e=docum
 const uid=()=>crypto.randomUUID(), main=document.querySelector('main'), mobile=()=>matchMedia('(max-width:800px)').matches;
 for(const b of document.querySelectorAll('[data-i]'))b.insertAdjacentHTML('afterbegin',I[b.dataset.i]);
 function button(icon,text,call){const b=el('button');b.innerHTML=I[icon];b.append(el('span','',text));b.onclick=call;return b}
-let timer;function note(s){clearTimeout(timer);$('notice').hidden=false;$('notice').textContent=s;timer=setTimeout(()=>$('notice').hidden=true,4000)}
+let timer;function note(s){clearTimeout(timer);$('notice').hidden=false;$('notice').textContent=s;timer=setTimeout(()=>$('notice').hidden=true,1800)}
 function dialog(title,desc,fields,ok,done){
  $('title').textContent=title;$('desc').textContent=desc;$('ok').textContent=ok;$('error').textContent='';$('fields').replaceChildren();
  const list=fields.map(([name,val='',kind='text',ph=''],i)=>{const label=el('label','',name),e=el(kind==='area'?'textarea':'input');e.id='f'+i;e.autocomplete='off';label.htmlFor=e.id;if(kind==='area')e.rows=5;else e.type=kind;e.value=val;e.placeholder=ph;$('fields').append(label,e);return e});
@@ -574,7 +573,7 @@ function tree(){
  if(d){const [a,b]=coords.get(n.parentId),line='M'+a+' '+b+'V'+(x===a?y:(y-11)+'q0 11 11 11H'+x);if(active.has(n.id))on+=line;else off+=line}
  const b=el('button','node'+(active.has(n.id)?' path':'')+(n===here()?' on':''));b.dataset.nid=n.id;b.style.setProperty('--p',x-5+'px');b.style.setProperty('--min',x+135+'px');b.append(el('i','dot'),el('span','',d?n.title:'起点'));b.title=n.query||'从这里开始新的话题';b.onclick=()=>choose(n.id);
  if(n.children.length>1){const count=el('small','bar',String(n.children.length));count.insertAdjacentHTML('afterbegin',I.GitBranch);b.append(count)}
- if(d){const pinOn=typeof isPinned==='function'&&isPinned(t,n.id);const np=el('span','npin'+(pinOn?' on':''),'📌');np.title=pinOn?'从引用篮移除':'加入引用篮（回 Codex 敲 @树 免复制粘贴）';np.onclick=e=>{e.stopPropagation();if(typeof togglePin==='function')togglePin(t,n)};b.append(np)}
+ if(d){const pinOn=typeof isPinned==='function'&&isPinned(t,n.id);const np=el('i','npin'+(pinOn?' on':''));np.title=pinOn?'取消引用':'勾选加入引用篮（支持跨分支/跨树多选）';np.onclick=e=>{e.stopPropagation();if(typeof togglePin==='function')togglePin(t,n)};b.append(np)}
  box.append(b)
  }
  svg.setAttribute('width',w);svg.setAttribute('height',rows.length*49);svg.innerHTML='<path d="'+off+'" fill="none" stroke="#bdceca" stroke-width="1.5"/><path d="'+on+'" fill="none" stroke="#168c79" stroke-width="2"/>';box.prepend(svg);
@@ -608,7 +607,7 @@ function render(){
  const article=el('article'),q=el('div','query'),label=el('div','bar label','树问'),a=el('div','answer'),act=el('div','bar actions');
  label.insertAdjacentHTML('afterbegin',I.GitBranch);label.append(el('span','seq',String(i).padStart(2,'0')));md(q,v.query);md(a,v.content);article.dataset.nid=v.id;
  const pinOn=typeof isPinned==='function'&&isPinned(t,v.id);
- const pinB=el('button','pin-btn'+(pinOn?' on':''),pinOn?'📌 已在引用篮':'📌 加入引用');pinB.type='button';pinB.onclick=()=>togglePin(t,v);
+ const pinB=el('button','pin-btn'+(pinOn?' on':''));pinB.type='button';pinB.append(el('i','pbox'),el('span','',pinOn?'已引用':'引用'));pinB.onclick=()=>togglePin(t,v);
  const citeB=button('GitBranch','复制标签',()=>citeNode(t,v));citeB.classList.add('cite-btn');
  act.append(pinB,citeB,button('Copy','复制回答',async()=>{try{await navigator.clipboard.writeText(v.content);note('已复制回答')}catch{note('请选中文字复制')}}));
  article.append(q,label,a,act);area.append(article)
@@ -744,8 +743,7 @@ function handleLiveEvent(msg){
  _fromLive=true;
  try{
   if(msg.type==='tree_opened'&&msg.tree){
-   const b=upsertServerTree(msg.tree,msg.focus_node_id);
-   if(b)note('Codex 已同步对话树「'+b.name+'」');
+   upsertServerTree(msg.tree,msg.focus_node_id);
    return;
   }
   if(msg.type==='node_appended'&&msg.node){
@@ -763,7 +761,6 @@ function handleLiveEvent(msg){
    if(msg.focus!==false){$('filter').value='';data.index=idx;t=book;book.selectedId=msg.node.id}
    render();save();
    if(msg.focus!==false)flashTarget(msg.node.id);
-   note('Codex 已新增节点「'+(msg.node.title||'新节点')+'」');
    return;
   }
   if(msg.type==='focus_node'){
@@ -777,7 +774,6 @@ function handleLiveEvent(msg){
    }
    if(!nid||!book.nodes[nid])return;
    $('filter').value='';data.index=idx;t=book;book.selectedId=nid;render();save();flashTarget(nid);
-   note('已定位节点「'+book.nodes[nid].title+'」');
    return;
   }
   if(msg.type==='autofollow'){setAutoUi(!!msg.enabled);return}
@@ -794,34 +790,32 @@ function syncPins(){
   .catch(err=>note('引用篮同步失败：'+err.message));
 }
 function togglePin(book,node){
- if(!node||node.id===book.rootId){note('请先选中具体问答节点再加入引用篮');return}
+ if(!node||node.id===book.rootId){note('请先选中具体问答节点');return}
  const tid=_pinTid(book),idx=_pins.findIndex(p=>p.tree_id===tid&&p.node_id===node.id);
- if(idx>=0){_pins.splice(idx,1);note('已移出引用篮：「'+node.title+'」')}
+ if(idx>=0){_pins.splice(idx,1)}
  else{
-  if(_pins.length>=12){note('引用篮最多标记 12 个节点');return}
+  if(_pins.length>=12){note('引用篮最多勾选 12 个节点');return}
   const chain=book.serverId?[]:path(book,node.id).map(x=>({id:x.id,title:x.title,query:x.query,content:x.content}));
   _pins.push({tree_id:tid,tree_name:book.name,node_id:node.id,node_title:node.title,query:node.query,content:node.content,path:chain});
-  note('已加入引用篮（共 '+_pins.length+' 个）· 回 Codex 敲「@树 问题」免复制追问');
  }
  syncPins();render();
 }
 function renderPinBar(){
- const bar=$('pinBar'),n=here(),root=!n||n.id===t.rootId,on=!root&&isPinned(t,n.id);
- if($('pinTop')){$('pinTop').disabled=root;$('pinTop').classList.toggle('on',on);$('pinTop').textContent=on?'📌 已引用':'📌 加入引用'}
- if($('citeActive')){$('citeActive').disabled=root;$('citeActive').textContent=on?'📌 移出引用篮':'📌 加入引用篮'}
- if($('cTip'))$('cTip').textContent=_pins.length?('引用篮已标记 '+_pins.length+' 个节点 · 回 Codex 敲「@树 问题」自动全部带入（免复制粘贴）'):'回 Codex 直接敲「@树 你的问题」即可追问当前节点（免复制粘贴），点 📌 可多选对比';
+ const bar=$('pinBar'),n=here(),root=!n||n.id===t.rootId,on=!root&&isPinned(t,n.id),curTid=_pinTid(t);
+ if($('pinTop')){$('pinTop').disabled=root;$('pinTop').classList.toggle('on',on);$('pinTop').replaceChildren(el('i','pbox'),el('span','',on?'已引用':'引用'))}
  if(!bar)return;
  bar.replaceChildren();bar.classList.toggle('show',_pins.length>0);
  if(!_pins.length)return;
- bar.append(el('small','','📌 引用篮 ('+_pins.length+')'));
+ bar.append(el('i','pbox on'),el('small','','引用 ('+_pins.length+')'));
  _pins.forEach((p,i)=>{
-  const chip=el('span','pin-chip'),lbl=el('span','',p.node_title||p.node_id.slice(0,8)),rm=el('button','','×');
-  lbl.style.cursor='pointer';lbl.title='点击定位到该节点';
+  const chip=el('span','pin-chip'),cross=p.tree_id&&p.tree_id!==curTid;
+  const lbl=el('span','',p.node_title||p.node_id.slice(0,8)),rm=el('button','','×');
+  lbl.style.cursor='pointer';lbl.title=cross?('跨对话树「'+(p.tree_name||p.tree_id)+'」· 点击跳转'):'点击定位到该节点';
   lbl.onclick=()=>{const ti=data.trees.findIndex(x=>_pinTid(x)===p.tree_id);if(ti>=0){data.index=ti;t=data.trees[ti];if(t.nodes[p.node_id])choose(p.node_id)}};
   rm.type='button';rm.title='移出引用篮';rm.onclick=()=>{_pins.splice(i,1);syncPins();render()};
   chip.append(lbl,rm);bar.append(chip);
  });
- const clr=el('button','pin-clear','清空');clr.type='button';clr.onclick=()=>{_pins=[];syncPins();render();note('已清空引用篮')};
+ const clr=el('button','pin-clear','清空');clr.type='button';clr.onclick=()=>{_pins=[];syncPins();render()};
  bar.append(clr);
 }
 async function initPins(){
@@ -855,7 +849,6 @@ function connectLiveEvents(){
 }
 if($('autoBtn'))$('autoBtn').onclick=toggleAutoFollow;
 if($('pinTop'))$('pinTop').onclick=()=>togglePin(t,here());
-if($('citeActive'))$('citeActive').onclick=()=>togglePin(t,here());
 if($('citeTop'))$('citeTop').onclick=()=>citeNode(t,here());
 connectLiveEvents();initAutoFollow();initPins();
 checkUrlImport();render();document.fonts.ready.then(()=>{$('thread').scrollTop=$('thread').scrollHeight});
