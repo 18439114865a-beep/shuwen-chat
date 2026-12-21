@@ -2,7 +2,7 @@
 """
 树问（Shuwen）零依赖 MCP Server（stdio / JSON-RPC 2.0）
 
-作为 Codex 的「实时树状导航伴侣」，提供 6 个原生工具：
+作为 Codex 的「实时树状导航伴侣」，提供 7 个原生工具：
 - open_tree_in_shuwen            创建/推送完整分支树，并通过 SSE 实时更新侧边栏
 - append_node_to_shuwen          在指定父节点（或右侧当前选中节点）下实时挂载新子节点
 - get_active_shuwen_node         读取用户在右侧树问中当前选中的节点及其完整祖先分支路径

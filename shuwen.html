@@ -492,7 +492,13 @@ dialog{width:min(440px,95vw);border:none;border-radius:20px;padding:24px;color:i
 #liveBadge::before{content:'';width:7px;height:7px;border-radius:50%;background:#b0b8b8}
 #liveBadge.on{color:#0f766e;background:#e6f6f5}
 #liveBadge.on::before{background:#10b981;box-shadow:0 0 0 3px #10b98133}
-body.companion #dock,body.companion #modelPick,body.companion #effortPick,body.companion #fastBtn,body.companion #setup,body.companion #status{display:none!important}
+body.companion #dock,body.companion #modelPick,body.companion #effortPick,body.companion #fastBtn,body.companion #setup,body.companion #status,body.companion .chat-only{display:none!important}
+#crumbs{display:none;align-items:center;gap:4px;padding:6px 24px;border-bottom:1px solid var(--rule);background:#fafcfc;font-size:12px;color:var(--sub);overflow-x:auto;scrollbar-width:thin;white-space:nowrap}
+#crumbs.show{display:flex}
+#crumbs button{padding:2px 6px;border-radius:6px;font-size:12px;color:var(--sub);max-width:180px;overflow:hidden;text-overflow:ellipsis}
+#crumbs button:hover{color:var(--teal);background:#e6f6f5}
+#crumbs button.cur{color:var(--teal);font-weight:600}
+#crumbs .sep{opacity:.45;user-select:none}
 #companionBar{display:none;align-items:center;gap:10px;padding:10px 18px;border-top:1px solid var(--rule);background:#f8fbfb}
 body.companion #companionBar{display:flex}
 #companionBar .c-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -518,6 +524,7 @@ body.companion #companionBar{display:flex}
 <main><div id="shade"></div><aside><div class="bar"><h2>对话树</h2><small id="count" class="grow"></small><button id="locate" title="定位当前节点" data-i="Focus"></button><button id="hide" title="收起" data-i="X"></button></div>
 <label class="bar find"><span data-i="Search"></span><input id="filter" class="grow" type="search" placeholder="搜索问题或回答" aria-label="搜索当前对话"></label><div id="matches" hidden></div><div id="tree"></div><footer class="bar"><small id="saved">保存在此浏览器</small><button id="backup" data-i="Download">导出整棵树</button></footer></aside>
 <section id="screen"><div class="bar" id="line"><button id="panel" data-i="PanelLeft" title="切换对话树"></button><span id="current" class="grow"></span><small id="depth"></small><button id="citeTop" class="cite-btn" type="button" title="复制当前节点引用到 Codex 追问">引用</button><button id="rename" title="重命名节点" data-i="Pencil"></button><button id="prune" title="删除此分支" data-i="Trash2"></button></div>
+<nav id="crumbs" aria-label="节点面包屑路径"></nav>
 <div id="thread"></div>
 <div id="dock"><div class="compose"><div class="bar"><small data-i="GitBranch" style="display:flex;color:var(--teal)"></small><span id="anchor"></span></div>
 <div id="attBar" hidden></div><textarea id="draft" aria-label="输入问题" rows="2" placeholder="写下你的追问…"></textarea>
@@ -586,7 +593,7 @@ function tree(){
  for(const [n,d] of rows){
  const [x,y]=coords.get(n.id);w=Math.max(w,x+135);
  if(d){const [a,b]=coords.get(n.parentId),line='M'+a+' '+b+'V'+(x===a?y:(y-11)+'q0 11 11 11H'+x);if(active.has(n.id))on+=line;else off+=line}
- const b=el('button','node'+(active.has(n.id)?' path':'')+(n===here()?' on':''));b.style.setProperty('--p',x-5+'px');b.style.setProperty('--min',x+135+'px');b.append(el('i','dot'),el('span','',d?n.title:'起点'));b.title=n.query||'从这里开始新的话题';b.onclick=()=>choose(n.id);
+ const b=el('button','node'+(active.has(n.id)?' path':'')+(n===here()?' on':''));b.dataset.nid=n.id;b.style.setProperty('--p',x-5+'px');b.style.setProperty('--min',x+135+'px');b.append(el('i','dot'),el('span','',d?n.title:'起点'));b.title=n.query||'从这里开始新的话题';b.onclick=()=>choose(n.id);
  if(n.children.length>1){const count=el('small','bar',String(n.children.length));count.insertAdjacentHTML('afterbegin',I.GitBranch);b.append(count)}
  box.append(b)
  }
@@ -621,13 +628,17 @@ function render(){
  if($('fastBtn')){$('fastBtn').classList.toggle('on',!!data.fast);$('fastBtn').setAttribute('aria-pressed',String(!!data.fast));$('fastBtn').textContent=data.fast?'⚡ Fast · 开':'⚡ Fast'}
  if($('modelPick')){if(data.model&&![...$('modelPick').options].some(o=>o.value===data.model)){const o=el('option','',data.model);o.value=data.model;$('modelPick').append(o)}if(data.model)$('modelPick').value=data.model}
  const area=$('thread');area.replaceChildren();
- if(root){const div=el('div');div.id='blank';div.innerHTML=I.GitFork;div.append(el('h2','',n.children.length?'从起点另开一条分支':'从一个问题开始'),el('p','muted',n.children.length?'选择已有问题继续，也可以在下方开始新话题。':'在模型设置中连接 API，或用「手动记录」保存问答。'));if(n.content)div.append(el('p','muted','系统提示词 · '+n.content));area.append(div)}
+ const crumbs=$('crumbs');
+ if(crumbs){crumbs.replaceChildren();crumbs.classList.toggle('show',route.length>1);if(route.length>1){route.forEach((rn,idx)=>{if(idx)crumbs.append(el('span','sep','›'));const cb=el('button',idx===route.length-1?'cur':'',idx?rn.title:'起点');cb.type='button';cb.title=rn.query||rn.title;cb.onclick=()=>choose(rn.id);crumbs.append(cb)})}}
+ if(root){const div=el('div');div.id='blank';div.innerHTML=I.GitFork;const tip=data.companion?(n.children.length?'点选左侧树节点查看详情，或在 Codex 中针对选中节点直接追问。':'等待 Codex 实时推送节点，或从顶栏导入已有 Codex 对话。'):(n.children.length?'选择已有问题继续，也可以在下方开始新话题。':'在模型设置中连接 API，或用「手动记录」保存问答。');div.append(el('h2','',n.children.length?(data.companion?'对话树起点':'从起点另开一条分支'):(data.companion?'Codex 伴侣已就绪':'从一个问题开始')),el('p','muted',tip));if(n.content)div.append(el('p','muted','系统提示词 · '+n.content));area.append(div)}
  for(const [i,v] of route.entries()){
  if(!i)continue;
  const article=el('article'),q=el('div','query'),label=el('div','bar label','树问'),a=el('div','answer'),act=el('div','bar actions');
  label.insertAdjacentHTML('afterbegin',I.GitBranch);label.append(el('span','seq',String(i).padStart(2,'0')));md(q,v.query);renderAtts(q,v.attachments);md(a,v.content);article.dataset.nid=v.id;
  const citeB=button('GitBranch','引用追问',()=>citeNode(t,v));citeB.classList.add('cite-btn');
- act.append(citeB,button('CornerDownRight','从这里追问',()=>choose(v.id,true)),button('Copy','复制',async()=>{try{await navigator.clipboard.writeText(v.content);note('已复制回答')}catch{note('请选中文字复制')}}),button('PencilLine','改问',()=>edit(v)));
+ const askB=button('CornerDownRight','从这里追问',()=>choose(v.id,true));askB.classList.add('chat-only');
+ const editB=button('PencilLine','改问',()=>edit(v));editB.classList.add('chat-only');
+ act.append(citeB,askB,button('Copy','复制',async()=>{try{await navigator.clipboard.writeText(v.content);note('已复制回答')}catch{note('请选中文字复制')}}),editB);
  article.append(q,label,a,act);area.append(article)
  }
  if(n.children.length){const list=el('div','bar links');list.append(el('small','','已有追问'));for(const id of n.children)list.append(button('ArrowUpRight',t.nodes[id].title,()=>choose(id)));(area.lastElementChild||area).append(list)}
@@ -784,6 +795,7 @@ async function openCodexPicker(){
   renderCodexList();
  }catch(err){$('codexList').replaceChildren(el('p','muted','读取失败：'+err.message))}
 }
+let _importingUrl=false;
 async function checkUrlImport(){
  if(!_isLocalSrv)return;
  const p=new URLSearchParams(location.search);
@@ -792,15 +804,17 @@ async function checkUrlImport(){
  else if(mode==='chat')setCompanion(false,true);
  const stageId=p.get('import')||p.get('tree'),codexId=p.get('codex');
  if(!stageId&&!codexId){if(mode)history.replaceState(null,'',location.pathname);return}
+ _importingUrl=true;
  try{
   const api=stageId?('/api/trees/staged/'+encodeURIComponent(stageId)):('/api/codex/session/'+encodeURIComponent(codexId));
   const r=await fetch(api);const j=await r.json();
   if(!r.ok)throw Error(j?.error||('HTTP '+r.status));
+  _importingUrl=false;
   if(stageId&&j.rootId&&j.nodes){j.serverId=j.serverId||stageId;upsertServerTree(j,j.selectedId)}
   else{const z=fromFile(j);openBook(z)}
   history.replaceState(null,'',location.pathname);
   note('已载入对话树「'+(t?.name||'')+'」，点选节点即可引用或定位');
- }catch(err){note('自动载入对话树失败：'+err.message)}
+ }catch(err){_importingUrl=false;note('自动载入对话树失败：'+err.message)}
 }
 $('modelPick').onchange=()=>{data.model=$('modelPick').value;save();note('已切换模型：'+data.model)};
 $('effortPick').onchange=()=>{data.effort=$('effortPick').value;save();note('推理强度已设为：'+($('effortPick').selectedOptions[0]?.textContent||'默认'))};
@@ -1049,7 +1063,7 @@ function applyCompanionUi(){
  if($('modeBtn')){$('modeBtn').classList.toggle('on',on);$('modeBtn').textContent=on?'伴侣模式 · 开':'伴侣模式'}
 }
 function setCompanion(on,silent){
- data.companion=!!on;applyCompanionUi();save();
+ data.companion=!!on;applyCompanionUi();if(!silent)render();else save();
  if(!silent)note(on?'已切到 Codex 伴侣模式（隐藏对话栏，专注实时节点、引用与定位）':'已切回独立对话模式');
 }
 function citeNode(book,node){
@@ -1064,8 +1078,8 @@ function flashTarget(nodeId){
  requestAnimationFrame(()=>{
   const card=document.querySelector('article[data-nid="'+nodeId+'"]');
   if(card){card.scrollIntoView({behavior:'smooth',block:'center'});card.classList.remove('pulse-hi');void card.offsetWidth;card.classList.add('pulse-hi')}
-  const treeEl=$('tree')?.querySelector('.active');
-  if(treeEl){treeEl.scrollIntoView({behavior:'smooth',block:'nearest'});treeEl.classList.remove('pulse-hi');void treeEl.offsetWidth;treeEl.classList.add('pulse-hi')}
+  const treeEl=$('tree')?.querySelector('.node[data-nid="'+nodeId+'"]')||$('tree')?.querySelector('.node.on');
+  if(treeEl){treeEl.scrollIntoView({behavior:'smooth',block:'center'});treeEl.classList.remove('pulse-hi');void treeEl.offsetWidth;treeEl.classList.add('pulse-hi')}
  });
 }
 function upsertServerTree(raw,focusNodeId){
@@ -1080,7 +1094,7 @@ function upsertServerTree(raw,focusNodeId){
  return book;
 }
 function syncActiveNode(){
- if(!_isLocalSrv||!t)return;
+ if(!_isLocalSrv||!t||_importingUrl)return;
  clearTimeout(_syncTimer);
  _syncTimer=setTimeout(()=>{
   const n=here();if(!n)return;
@@ -1109,7 +1123,7 @@ function handleLiveEvent(msg){
    book.nodes[msg.node.id]=msg.node;
    if(!book.nodes[pid].children.includes(msg.node.id))book.nodes[pid].children.push(msg.node.id);
   }
-  if(msg.focus!==false){data.index=idx;t=book;book.selectedId=msg.node.id}
+  if(msg.focus!==false){$('filter').value='';data.index=idx;t=book;book.selectedId=msg.node.id}
   render();save();
   if(msg.focus!==false)flashTarget(msg.node.id);
   note('Codex 已新增节点「'+(msg.node.title||'新节点')+'」');
@@ -1125,7 +1139,7 @@ function handleLiveEvent(msg){
    nid=Object.keys(book.nodes).find(k=>k.startsWith(msg.node_id||'')||String(book.nodes[k].title||'').toLowerCase().includes(hint)||String(book.nodes[k].query||'').toLowerCase().includes(hint));
   }
   if(!nid||!book.nodes[nid])return;
-  data.index=idx;t=book;book.selectedId=nid;render();save();flashTarget(nid);
+  $('filter').value='';data.index=idx;t=book;book.selectedId=nid;render();save();flashTarget(nid);
   note('已定位节点「'+book.nodes[nid].title+'」');
  }
 }
@@ -1143,6 +1157,6 @@ if($('modeBtn'))$('modeBtn').onclick=()=>setCompanion(!data.companion);
 if($('citeActive'))$('citeActive').onclick=()=>citeNode(t,here());
 if($('citeTop'))$('citeTop').onclick=()=>citeNode(t,here());
 applyCompanionUi();connectLiveEvents();
-render();initLocalServer();checkUrlImport();document.fonts.ready.then(()=>{$('thread').scrollTop=$('thread').scrollHeight});
+checkUrlImport();render();initLocalServer();document.fonts.ready.then(()=>{$('thread').scrollTop=$('thread').scrollHeight});
 
 </script></html>
