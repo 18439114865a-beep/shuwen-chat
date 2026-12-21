@@ -649,8 +649,9 @@ async function importCodexSession(sid){
   const r=await fetch('/api/codex/session/'+encodeURIComponent(sid));
   const j=await r.json();
   if(!r.ok)throw Error(j?.error||('HTTP '+r.status));
-  const z=fromFile(j);openBook(z);$('codexDlg').close();
-  note('已导入 Codex 对话「'+z.name+'」，点任意节点即可分支追问');
+  if(j.serverId&&j.rootId&&j.nodes){upsertServerTree(j,j.selectedId)}else{const z=fromFile(j);openBook(z)}
+  $('codexDlg').close();
+  note('已导入 Codex 对话「'+(t?.name||'')+'」');
  }catch(err){note('导入 Codex 对话失败：'+err.message)}
 }
 function renderCodexList(){

@@ -95,10 +95,35 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
         self.sse_clients: list[queue.Queue[str]] = []
         self.active_state: dict[str, Any] = {}
         self.pinned_nodes: list[dict[str, Any]] = []
+        self.session_trees: dict[str, str] = {}
         self.last_manual_append_at: float = 0.0
+        self._load_session_map()
         self.watcher = codex_watcher.CodexAutoWatcher(self.handle_codex_turn)
 
         super().__init__(server_address, handler_cls)
+
+    def _load_session_map(self) -> None:
+        files = sorted(self.staged_dir.glob("*.json"), key=lambda p: p.stat().st_mtime)
+        for fp in files:
+            try:
+                doc = json.loads(fp.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            sid = str(doc.get("codexSessionId") or (doc.get("source") or {}).get("sessionId") or "").strip()
+            if sid:
+                self.session_trees[sid] = fp.stem
+
+    def find_tree_for_session(self, session_id: str) -> tuple[str | None, dict[str, Any] | None]:
+        sid = (session_id or "").strip()
+        if not sid:
+            return None, None
+        tid = self.session_trees.get(sid)
+        if tid:
+            tr = self.load_tree(tid)
+            if tr is not None:
+                return tid, tr
+            self.session_trees.pop(sid, None)
+        return None, None
 
     def broadcast_event(self, payload: dict[str, Any]) -> int:
         msg = f"event: shuwen\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
@@ -127,6 +152,9 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
             return None
 
     def save_tree(self, tree_id: str, tree: dict[str, Any]) -> None:
+        sid = str(tree.get("codexSessionId") or (tree.get("source") or {}).get("sessionId") or "").strip()
+        if sid:
+            self.session_trees[sid] = tree_id
         out_path = self.staged_dir / f"{tree_id}.json"
         out_path.write_text(
             json.dumps(tree, ensure_ascii=False, indent=2),
@@ -152,13 +180,30 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
         if not query or not answer:
             return
         title = _short_title(str(ev.get("title_source") or query))
+        sid = str(ev.get("session_id") or "").strip()
+        cited_tid = str(ev.get("cited_tree_id") or "").strip()
+        cited_nid = str(ev.get("cited_node_id") or "").strip()
         with self.state_lock:
             if time.time() - self.last_manual_append_at < 8.0:
                 if str(self.active_state.get("content") or "").strip()[:120] == answer[:120]:
                     return
-            target_tid = str(ev.get("cited_tree_id") or self.active_state.get("tree_id") or "")
-            parent_hint = str(ev.get("cited_node_id") or self.active_state.get("node_id") or "")
-            tree = self.load_tree(target_tid) if target_tid else None
+            target_tid, tree, parent_hint = "", None, ""
+            if cited_tid:
+                target_tid, parent_hint = cited_tid, cited_nid
+                tree = self.load_tree(target_tid)
+            elif sid:
+                found_tid, found_tree = self.find_tree_for_session(sid)
+                if found_tid and found_tree is not None:
+                    target_tid, tree = found_tid, found_tree
+                    if self.active_state.get("tree_id") == target_tid and self.active_state.get("node_id"):
+                        parent_hint = str(self.active_state["node_id"])
+                    else:
+                        parent_hint = str(tree.get("selectedId") or tree.get("rootId") or "")
+            else:
+                target_tid = str(self.active_state.get("tree_id") or "")
+                parent_hint = str(self.active_state.get("node_id") or "")
+                tree = self.load_tree(target_tid) if target_tid else None
+
             if tree is not None:
                 nodes = tree.get("nodes") or {}
                 pid = parent_hint if parent_hint in nodes else next((k for k in nodes if parent_hint and k.startswith(parent_hint)), None)
@@ -171,7 +216,7 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
                 self.active_state = {"tree_id": target_tid, "tree_name": tree.get("name", ""), "node_id": new_id, "node_title": title, "query": query, "content": answer, "path": _extract_path(tree, new_id), "updated_at": time.time()}
                 self.save_tree(target_tid, tree)
                 ev_payload = {"type": "node_appended", "tree_id": target_tid, "parent_id": pid, "node": new_node, "focus": True, "source": "auto"}
-            elif target_tid and target_tid == self.active_state.get("tree_id") and parent_hint:
+            elif not sid and target_tid and target_tid == self.active_state.get("tree_id") and parent_hint:
                 new_id = str(uuid.uuid4())
                 new_node = {"id": new_id, "parentId": parent_hint, "query": query, "content": answer, "title": title, "children": [], "createdAt": int(time.time() * 1000)}
                 self.active_state = {**self.active_state, "node_id": new_id, "node_title": title, "query": query, "content": answer, "updated_at": time.time()}
@@ -180,6 +225,8 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
                 stage_id = uuid.uuid4().hex[:12]
                 tree = codex_bridge.spec_to_tree({"name": str(ev.get("session_title") or title), "nodes": [{"title": title, "query": query, "content": answer, "selected": True}]})
                 tree["serverId"] = stage_id
+                if sid:
+                    tree["codexSessionId"] = sid
                 sel_id = tree["selectedId"]
                 self.save_tree(stage_id, tree)
                 self.active_state = {"tree_id": stage_id, "tree_name": tree["name"], "node_id": sel_id, "node_title": title, "query": query, "content": answer, "path": _extract_path(tree, sel_id), "updated_at": time.time()}
@@ -690,6 +737,15 @@ class ShuwenHandler(BaseHTTPRequestHandler):
         except Exception as exc:
             self._send_json(400, {"error": str(exc)})
             return
+        server: ShuwenHTTPServer = self.server  # type: ignore[assignment]
+        real_sid = str((tree.get("source") or {}).get("sessionId") or "").strip()
+        with server.state_lock:
+            existing_tid, _ = server.find_tree_for_session(real_sid) if real_sid else (None, None)
+            stage_id = existing_tid or uuid.uuid4().hex[:12]
+            tree["serverId"] = stage_id
+            if real_sid:
+                tree["codexSessionId"] = real_sid
+            server.save_tree(stage_id, tree)
         self._send_json(200, tree)
 
     def do_OPTIONS(self) -> None:  # noqa: N802
