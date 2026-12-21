@@ -94,6 +94,7 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
         self.state_lock = threading.RLock()
         self.sse_clients: list[queue.Queue[str]] = []
         self.active_state: dict[str, Any] = {}
+        self.pinned_nodes: list[dict[str, Any]] = []
         self.last_manual_append_at: float = 0.0
         self.watcher = codex_watcher.CodexAutoWatcher(self.handle_codex_turn)
 
@@ -183,7 +184,13 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
                 self.save_tree(stage_id, tree)
                 self.active_state = {"tree_id": stage_id, "tree_name": tree["name"], "node_id": sel_id, "node_title": title, "query": query, "content": answer, "path": _extract_path(tree, sel_id), "updated_at": time.time()}
                 ev_payload = {"type": "tree_opened", "tree_id": stage_id, "tree": tree, "focus_node_id": sel_id, "source": "auto"}
+            cleared_pins = False
+            if self.pinned_nodes and re.match(r"^(@树|@shuwen)\b", query, flags=re.IGNORECASE):
+                self.pinned_nodes = []
+                cleared_pins = True
         self.broadcast_event(ev_payload)
+        if cleared_pins:
+            self.broadcast_event({"type": "pins_changed", "pins": []})
 
 
 class ShuwenHandler(BaseHTTPRequestHandler):
@@ -562,14 +569,58 @@ class ShuwenHandler(BaseHTTPRequestHandler):
             }
         self._send_json(200, {"status": "ok"})
 
-    def _handle_get_active(self) -> None:
+    def _handle_get_active(self, query_str: str = "") -> None:
+        server: ShuwenHTTPServer = self.server  # type: ignore[assignment]
+        clear_pins = parse_qs(query_str).get("clear_pins", ["0"])[0] in ("1", "true", "yes")
+        cleared = False
+        with server.state_lock:
+            pins = [dict(p) for p in server.pinned_nodes]
+            if (not server.active_state or not server.active_state.get("node_id")) and not pins:
+                self._send_json(404, {"error": "当前树问中尚未选中或标记任何节点，请先在右侧树问中点选或点击 📌 标记节点"})
+                return
+            state = dict(server.active_state) if server.active_state else {}
+            state["pinned_nodes"] = pins
+            state["pinned_count"] = len(pins)
+            if clear_pins and server.pinned_nodes:
+                server.pinned_nodes = []
+                cleared = True
+        if cleared:
+            server.broadcast_event({"type": "pins_changed", "pins": []})
+        self._send_json(200, state)
+
+    def _handle_get_pins(self) -> None:
         server: ShuwenHTTPServer = self.server  # type: ignore[assignment]
         with server.state_lock:
-            if not server.active_state or not server.active_state.get("node_id"):
-                self._send_json(404, {"error": "当前树问中尚未选中任何节点，请先在右侧树问中打开一棵树并点击节点"})
-                return
-            state = dict(server.active_state)
-        self._send_json(200, state)
+            pins = [dict(p) for p in server.pinned_nodes]
+        self._send_json(200, {"pins": pins})
+
+    def _handle_set_pins(self) -> None:
+        server: ShuwenHTTPServer = self.server  # type: ignore[assignment]
+        try:
+            body = self._read_json_body()
+        except Exception as exc:
+            self._send_json(400, {"error": f"无效请求体：{exc}"})
+            return
+        raw_pins = [] if body.get("action") == "clear" else body.get("pins")
+        if not isinstance(raw_pins, list):
+            self._send_json(400, {"error": "pins 必须是数组"})
+            return
+        cleaned: list[dict[str, Any]] = []
+        for p in raw_pins[:20]:
+            if not isinstance(p, dict) or not p.get("node_id"):
+                continue
+            cleaned.append({
+                "tree_id": str(p.get("tree_id") or ""),
+                "tree_name": str(p.get("tree_name") or ""),
+                "node_id": str(p.get("node_id") or ""),
+                "node_title": str(p.get("node_title") or ""),
+                "query": p.get("query"),
+                "content": str(p.get("content") or ""),
+                "path": p.get("path") if isinstance(p.get("path"), list) else [],
+            })
+        with server.state_lock:
+            server.pinned_nodes = cleaned
+        self._send_json(200, {"pins": cleaned, "count": len(cleaned)})
 
     def _handle_get_node_context(self, tree_id: str, node_id: str) -> None:
         server: ShuwenHTTPServer = self.server  # type: ignore[assignment]
@@ -677,8 +728,11 @@ class ShuwenHandler(BaseHTTPRequestHandler):
             server = self.server  # type: ignore[assignment]
             self._send_json(200, server.watcher.status())
             return
+        if path == "/api/companion/pins":
+            self._handle_get_pins()
+            return
         if path == "/api/companion/active":
-            self._handle_get_active()
+            self._handle_get_active(parsed.query)
             return
         if path.startswith("/api/companion/trees/") and "/node/" in path:
             rest = path[len("/api/companion/trees/") :]
@@ -710,6 +764,9 @@ class ShuwenHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/companion/active":
             self._handle_set_active()
+            return
+        if path == "/api/companion/pins":
+            self._handle_set_pins()
             return
         if path == "/api/companion/autofollow":
             server: ShuwenHTTPServer = self.server  # type: ignore[assignment]

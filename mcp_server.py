@@ -119,10 +119,20 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_active_shuwen_node",
         "description": (
-            "获取用户在右侧「树问」侧边栏中当前选中的节点信息（包含 tree_id、node_id、节点标题、问答内容以及从根节点到该节点的完整分支路径）。"
-            "当用户说「针对右边选中的节点追问」「就刚才点开的那个分支继续问」时立即调用此工具。"
+            "获取用户在右侧「树问」侧边栏中当前选中的节点，以及引用篮里所有已 📌 标记的节点（pinned_nodes），"
+            "均包含完整问答内容与从根节点到该节点的祖先路径。当用户发消息以「@树」开头、"
+            "或说「针对右边选中节点追问」「对比我标记的节点」时立即调用此工具（零复制零粘贴）。"
         ),
-        "inputSchema": {"type": "object", "properties": {}},
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "clear_pins": {
+                    "type": "boolean",
+                    "description": "读取后是否顺便清空右侧引用篮（默认 false；@树 回答完成后后台也会自动清空）",
+                    "default": False,
+                }
+            },
+        },
     },
     {
         "name": "get_shuwen_node_context",
@@ -262,7 +272,8 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return _ok(res)
 
     if name == "get_active_shuwen_node":
-        return _ok(_http_json("GET", "/api/companion/active"))
+        q = "?clear_pins=1" if arguments.get("clear_pins") else ""
+        return _ok(_http_json("GET", f"/api/companion/active{q}"))
 
     if name == "get_shuwen_node_context":
         tid = urllib.parse.quote(str(arguments.get("tree_id") or ""), safe="")

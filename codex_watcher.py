@@ -71,12 +71,14 @@ def parse_completed_turns(rollout_path: Path) -> list[tuple[str, str]]:
 
 def extract_citation(query: str) -> tuple[str | None, str | None, str]:
     """Extract (tree_id, node_id, clean_title_source) from user query if cited."""
-    m = CITE_RE.search(query or "")
-    if not m:
-        return None, None, query
-    cleaned = CITE_RE.sub("", query).strip()
-    cleaned = re.sub(r"^(我的追问|追问|针对此节点|请回答)[:：]\s*", "", cleaned).strip()
-    return m.group(1), m.group(2), cleaned or query
+    q = (query or "").strip()
+    m = CITE_RE.search(q)
+    if m:
+        cleaned = CITE_RE.sub("", q).strip()
+        cleaned = re.sub(r"^(我的追问|追问|针对此节点|请回答)[:：]\s*", "", cleaned).strip()
+        return m.group(1), m.group(2), cleaned or q
+    cleaned = re.sub(r"^(@树|@shuwen)\s*[:：]?\s*", "", q, flags=re.IGNORECASE).strip()
+    return None, None, cleaned or q
 
 
 class CodexAutoWatcher:
