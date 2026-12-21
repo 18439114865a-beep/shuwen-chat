@@ -184,13 +184,7 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
                 self.save_tree(stage_id, tree)
                 self.active_state = {"tree_id": stage_id, "tree_name": tree["name"], "node_id": sel_id, "node_title": title, "query": query, "content": answer, "path": _extract_path(tree, sel_id), "updated_at": time.time()}
                 ev_payload = {"type": "tree_opened", "tree_id": stage_id, "tree": tree, "focus_node_id": sel_id, "source": "auto"}
-            cleared_pins = False
-            if self.pinned_nodes and re.match(r"^(@树|@shuwen)\b", query, flags=re.IGNORECASE):
-                self.pinned_nodes = []
-                cleared_pins = True
         self.broadcast_event(ev_payload)
-        if cleared_pins:
-            self.broadcast_event({"type": "pins_changed", "pins": []})
 
 
 class ShuwenHandler(BaseHTTPRequestHandler):
@@ -574,7 +568,14 @@ class ShuwenHandler(BaseHTTPRequestHandler):
         clear_pins = parse_qs(query_str).get("clear_pins", ["0"])[0] in ("1", "true", "yes")
         cleared = False
         with server.state_lock:
-            pins = [dict(p) for p in server.pinned_nodes]
+            pins: list[dict[str, Any]] = []
+            for p in server.pinned_nodes:
+                item = dict(p)
+                if not item.get("path") and item.get("tree_id") and item.get("node_id"):
+                    tr = server.load_tree(item["tree_id"])
+                    if tr and item["node_id"] in (tr.get("nodes") or {}):
+                        item["path"] = _extract_path(tr, item["node_id"])
+                pins.append(item)
             if (not server.active_state or not server.active_state.get("node_id")) and not pins:
                 self._send_json(404, {"error": "当前树问中尚未选中或标记任何节点，请先在右侧树问中点选或点击 📌 标记节点"})
                 return
@@ -620,6 +621,9 @@ class ShuwenHandler(BaseHTTPRequestHandler):
             })
         with server.state_lock:
             server.pinned_nodes = cleaned
+        sys.stderr.write(f"[shuwen] pins updated: {len(cleaned)}\n")
+        sys.stderr.flush()
+        server.broadcast_event({"type": "pins_changed", "pins": cleaned})
         self._send_json(200, {"pins": cleaned, "count": len(cleaned)})
 
     def _handle_get_node_context(self, tree_id: str, node_id: str) -> None:

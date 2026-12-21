@@ -727,65 +727,71 @@ function upsertServerTree(raw,focusNodeId){
  if(book.selectedId&&book.selectedId!==book.rootId)flashTarget(book.selectedId);
  return book;
 }
+let _fromLive=false;
 function syncActiveNode(){
- if(!_isLocalSrv||!t||_importingUrl)return;
+ const n=here();if(n&&$('cNodeTitle'))$('cNodeTitle').textContent='当前选中：'+(n.id===t.rootId?(t.name+' · 起点'):n.title);
+ if(!_isLocalSrv||!t||_importingUrl||_fromLive)return;
  clearTimeout(_syncTimer);
  _syncTimer=setTimeout(()=>{
-  const n=here();if(!n)return;
-  if($('cNodeTitle'))$('cNodeTitle').textContent='当前选中：'+(n.id===t.rootId?(t.name+' · 起点'):n.title);
+  const cur=here();if(!cur)return;
   const chain=path().map(x=>({id:x.id,title:x.title,query:x.query,content:x.content}));
-  const children=(n.children||[]).map(cid=>t.nodes[cid]?{id:cid,title:t.nodes[cid].title}:null).filter(Boolean);
-  fetch('/api/companion/active',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,body:JSON.stringify({tree_id:t.serverId||t.rootId,tree_name:t.name,node_id:n.id,node_title:n.title,query:n.query,content:n.content,path:chain,children})}).catch(()=>{});
+  const children=(cur.children||[]).map(cid=>t.nodes[cid]?{id:cid,title:t.nodes[cid].title}:null).filter(Boolean);
+  fetch('/api/companion/active',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tree_id:t.serverId||t.rootId,tree_name:t.name,node_id:cur.id,node_title:cur.title,query:cur.query,content:cur.content,path:chain,children})}).catch(()=>{});
  },120);
 }
 function handleLiveEvent(msg){
  if(!msg||typeof msg!=='object')return;
- if(msg.type==='tree_opened'&&msg.tree){
-  const b=upsertServerTree(msg.tree,msg.focus_node_id);
-  if(b)note('Codex 已同步对话树「'+b.name+'」');
-  return;
- }
- if(msg.type==='node_appended'&&msg.node){
-  const idx=data.trees.findIndex(x=>(x.serverId&&x.serverId===msg.tree_id)||x.rootId===msg.tree_id);
-  if(idx<0){
-   if(msg.tree_id)fetch('/api/trees/staged/'+encodeURIComponent(msg.tree_id)).then(r=>r.ok?r.json():null).then(j=>{if(j)upsertServerTree(j,msg.node.id)}).catch(()=>{});
+ _fromLive=true;
+ try{
+  if(msg.type==='tree_opened'&&msg.tree){
+   const b=upsertServerTree(msg.tree,msg.focus_node_id);
+   if(b)note('Codex 已同步对话树「'+b.name+'」');
    return;
   }
-  const book=data.trees[idx],pid=msg.parent_id||book.selectedId||book.rootId;
-  if(!book.nodes[pid])return;
-  if(!book.nodes[msg.node.id]){
-   book.nodes[msg.node.id]=msg.node;
-   if(!book.nodes[pid].children.includes(msg.node.id))book.nodes[pid].children.push(msg.node.id);
+  if(msg.type==='node_appended'&&msg.node){
+   const idx=data.trees.findIndex(x=>(x.serverId&&x.serverId===msg.tree_id)||x.rootId===msg.tree_id);
+   if(idx<0){
+    if(msg.tree_id)fetch('/api/trees/staged/'+encodeURIComponent(msg.tree_id)).then(r=>r.ok?r.json():null).then(j=>{if(j){_fromLive=true;try{upsertServerTree(j,msg.node.id)}finally{_fromLive=false}}}).catch(()=>{});
+    return;
+   }
+   const book=data.trees[idx],pid=msg.parent_id||book.selectedId||book.rootId;
+   if(!book.nodes[pid])return;
+   if(!book.nodes[msg.node.id]){
+    book.nodes[msg.node.id]=msg.node;
+    if(!book.nodes[pid].children.includes(msg.node.id))book.nodes[pid].children.push(msg.node.id);
+   }
+   if(msg.focus!==false){$('filter').value='';data.index=idx;t=book;book.selectedId=msg.node.id}
+   render();save();
+   if(msg.focus!==false)flashTarget(msg.node.id);
+   note('Codex 已新增节点「'+(msg.node.title||'新节点')+'」');
+   return;
   }
-  if(msg.focus!==false){$('filter').value='';data.index=idx;t=book;book.selectedId=msg.node.id}
-  render();save();
-  if(msg.focus!==false)flashTarget(msg.node.id);
-  note('Codex 已新增节点「'+(msg.node.title||'新节点')+'」');
-  return;
- }
- if(msg.type==='focus_node'){
-  let idx=msg.tree_id?data.trees.findIndex(x=>(x.serverId&&x.serverId===msg.tree_id)||x.rootId===msg.tree_id):data.index;
-  if(idx<0)idx=data.index;
-  const book=data.trees[idx];if(!book)return;
-  let nid=msg.node_id;
-  if(!book.nodes[nid]){
-   const hint=String(msg.hint||nid||'').toLowerCase();
-   nid=Object.keys(book.nodes).find(k=>k.startsWith(msg.node_id||'')||String(book.nodes[k].title||'').toLowerCase().includes(hint)||String(book.nodes[k].query||'').toLowerCase().includes(hint));
+  if(msg.type==='focus_node'){
+   let idx=msg.tree_id?data.trees.findIndex(x=>(x.serverId&&x.serverId===msg.tree_id)||x.rootId===msg.tree_id):data.index;
+   if(idx<0)idx=data.index;
+   const book=data.trees[idx];if(!book)return;
+   let nid=msg.node_id;
+   if(!book.nodes[nid]){
+    const hint=String(msg.hint||nid||'').toLowerCase();
+    nid=Object.keys(book.nodes).find(k=>k.startsWith(msg.node_id||'')||String(book.nodes[k].title||'').toLowerCase().includes(hint)||String(book.nodes[k].query||'').toLowerCase().includes(hint));
+   }
+   if(!nid||!book.nodes[nid])return;
+   $('filter').value='';data.index=idx;t=book;book.selectedId=nid;render();save();flashTarget(nid);
+   note('已定位节点「'+book.nodes[nid].title+'」');
+   return;
   }
-  if(!nid||!book.nodes[nid])return;
-  $('filter').value='';data.index=idx;t=book;book.selectedId=nid;render();save();flashTarget(nid);
-  note('已定位节点「'+book.nodes[nid].title+'」');
-  return;
- }
- if(msg.type==='autofollow'){setAutoUi(!!msg.enabled);return}
- if(msg.type==='pins_changed'&&Array.isArray(msg.pins)){_pins=msg.pins;renderPinBar();tree();return}
+  if(msg.type==='autofollow'){setAutoUi(!!msg.enabled);return}
+  if(msg.type==='pins_changed'&&Array.isArray(msg.pins)){_pins=msg.pins;renderPinBar();tree();return}
+ }finally{_fromLive=false}
 }
 let _pins=[];
 function _pinTid(book){return book.serverId||book.rootId}
 function isPinned(book,nid){const tid=_pinTid(book);return _pins.some(p=>p.tree_id===tid&&p.node_id===nid)}
 function syncPins(){
  if(!_isLocalSrv)return;
- fetch('/api/companion/pins',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,body:JSON.stringify({pins:_pins})}).catch(()=>{});
+ fetch('/api/companion/pins',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pins:_pins})})
+  .then(r=>{if(!r.ok)throw Error('HTTP '+r.status)})
+  .catch(err=>note('引用篮同步失败：'+err.message));
 }
 function togglePin(book,node){
  if(!node||node.id===book.rootId){note('请先选中具体问答节点再加入引用篮');return}
@@ -793,7 +799,7 @@ function togglePin(book,node){
  if(idx>=0){_pins.splice(idx,1);note('已移出引用篮：「'+node.title+'」')}
  else{
   if(_pins.length>=12){note('引用篮最多标记 12 个节点');return}
-  const chain=path(book,node.id).map(x=>({id:x.id,title:x.title,query:x.query,content:x.content}));
+  const chain=book.serverId?[]:path(book,node.id).map(x=>({id:x.id,title:x.title,query:x.query,content:x.content}));
   _pins.push({tree_id:tid,tree_name:book.name,node_id:node.id,node_title:node.title,query:node.query,content:node.content,path:chain});
   note('已加入引用篮（共 '+_pins.length+' 个）· 回 Codex 敲「@树 问题」免复制追问');
  }
