@@ -87,8 +87,8 @@ python server.py --upstream none
      ```
 
 安装完成后重启 Codex Desktop / CLI，在任意对话中直接说：
-- 「**用树问打开继续追问**」→ Codex 直接调用 `import_codex_session_to_shuwen` 导入当前对话并弹出页面；
-- 「**把刚才改的模块/思路拆成分支，用树问打开**」→ Codex 直接调用 `open_tree_in_shuwen` 一步建好分支树并弹出页面（无需跑命令行脚本）。
+- 「**用树问打开继续追问**」→ Codex 直接调用 `import_codex_session_to_shuwen` 导入当前对话，并**自动嵌在 Codex 内置浏览器（In-App Browser）侧边栏打开**（无内置浏览器时自动在外部浏览器打开）；
+- 「**把刚才改的模块/思路拆成分支，用树问打开**」→ Codex 直接调用 `open_tree_in_shuwen` 一步建好分支树并直接显示在 Codex 右侧侧边栏（左边 Codex 写代码、右边树问树状追问，全功能无沙箱限制）。
 
 ---
 

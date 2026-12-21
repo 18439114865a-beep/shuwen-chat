@@ -66,8 +66,12 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "open_browser": {
                     "type": "boolean",
-                    "description": "推送后是否自动在默认浏览器打开（默认 true）",
-                    "default": True,
+                    "description": (
+                        "是否弹出系统外部浏览器（默认 false）。在 Codex Desktop 中请保持 false，"
+                        "拿到返回的 url 后优先在 Codex 内置浏览器（In-App Browser / iab）侧边栏打开并显示；"
+                        "仅在无内置浏览器的纯 CLI 环境或用户要求外部浏览器时传 true。"
+                    ),
+                    "default": False,
                 },
             },
             "required": ["name", "nodes"],
@@ -89,8 +93,11 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "open_browser": {
                     "type": "boolean",
-                    "description": "导入后是否自动在默认浏览器打开（默认 true）",
-                    "default": True,
+                    "description": (
+                        "是否弹出系统外部浏览器（默认 false）。在 Codex Desktop 中请保持 false，"
+                        "拿到 url 后优先在 Codex 内置浏览器（In-App Browser / iab）侧边栏打开并显示。"
+                    ),
+                    "default": False,
                 },
             },
         },
@@ -129,8 +136,11 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         }
         tree = codex_bridge.spec_to_tree(spec)
         res = codex_bridge.stage_tree(tree, base_url=DEFAULT_SHUWEN_URL)
-        if arguments.get("open_browser", True) and res.get("url"):
+        if arguments.get("open_browser", False) and res.get("url"):
             codex_bridge.open_in_browser(res["url"])
+        res["embed_hint"] = (
+            "在 Codex Desktop 中请使用内置浏览器 (iab) 打开此 url 并调用 visibility.set(true) 显示在侧边栏，以将树问直接嵌入 Codex 窗口。"
+        )
         return {
             "content": [
                 {
@@ -148,8 +158,11 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             skip_trailing_unanswered=True,
         )
         res = codex_bridge.stage_tree(tree, base_url=DEFAULT_SHUWEN_URL)
-        if arguments.get("open_browser", True) and res.get("url"):
+        if arguments.get("open_browser", False) and res.get("url"):
             codex_bridge.open_in_browser(res["url"])
+        res["embed_hint"] = (
+            "在 Codex Desktop 中请使用内置浏览器 (iab) 打开此 url 并调用 visibility.set(true) 显示在侧边栏，以将树问直接嵌入 Codex 窗口。"
+        )
         return {
             "content": [
                 {
