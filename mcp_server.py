@@ -75,9 +75,9 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "append_node_to_shuwen",
         "description": (
-            "在树问中实时追加一个新子节点（无需刷新页面）。"
-            "当用户在 Codex 中追问某个节点、或每完成一个任务阶段时调用此工具，"
-            "将本轮问答或结论挂在指定父节点（默认挂在右侧当前选中节点）下并自动高亮定位。"
+            "在树问中实时追加一个或多个并行子节点（支持单节点或 nodes 数组批量提交，无需刷新）。"
+            "注意：日常普通问答与追问会由树问后台自动监听 Codex 日志在 1 秒内无延迟同步，无需重复调用本工具抄写全文；"
+            "仅在需要一次性拆出多个并行分支、或自动同步关闭时手动调用。"
         ),
         "inputSchema": {
             "type": "object",
@@ -91,16 +91,29 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "父节点 ID（或节点标题关键词）；留空则默认挂在用户右侧当前选中的节点下",
                 },
-                "title": {"type": "string", "description": "新节点简短标题（可选，不填则从 query 截取）"},
-                "query": {"type": "string", "description": "用户追问或该阶段小标题"},
-                "content": {"type": "string", "description": "Codex 的完整回答、改动总结或推导（Markdown/LaTeX）"},
+                "title": {"type": "string", "description": "单节点简短标题（可选，不填则从 query 截取）"},
+                "query": {"type": "string", "description": "单节点问题或阶段标题（使用 nodes 批量提交时可省略）"},
+                "content": {"type": "string", "description": "单节点回答或总结（使用 nodes 批量提交时可省略）"},
+                "nodes": {
+                    "type": "array",
+                    "description": "批量追加多个并行子节点：每项含 title?、query、content、selected?",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": {"type": "string"},
+                            "query": {"type": "string"},
+                            "content": {"type": "string"},
+                            "selected": {"type": "boolean"},
+                        },
+                        "required": ["query", "content"],
+                    },
+                },
                 "focus": {
                     "type": "boolean",
-                    "description": "追加后是否自动在右侧树问中选中并高亮定位到该新节点（默认 true）",
+                    "description": "追加后是否自动在右侧树问中选中并高亮定位到新节点（默认 true）",
                     "default": True,
                 },
             },
-            "required": ["query", "content"],
         },
     },
     {
@@ -182,6 +195,9 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 
+_LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def _http_json(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
     codex_bridge.ensure_shuwen_running(DEFAULT_SHUWEN_URL)
     url = f"{DEFAULT_SHUWEN_URL}{path}"
@@ -189,7 +205,7 @@ def _http_json(method: str, path: str, body: dict[str, Any] | None = None) -> di
     headers = {"Content-Type": "application/json; charset=utf-8"} if data is not None else {}
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with _LOCAL_OPENER.open(req, timeout=10) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
@@ -232,11 +248,12 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
     if name == "append_node_to_shuwen":
         tid = urllib.parse.quote(str(arguments.get("tree_id") or "active"), safe="")
-        payload: dict[str, Any] = {
-            "query": arguments.get("query", ""),
-            "content": arguments.get("content", ""),
-            "focus": bool(arguments.get("focus", True)),
-        }
+        payload: dict[str, Any] = {"focus": bool(arguments.get("focus", True))}
+        if isinstance(arguments.get("nodes"), list) and arguments["nodes"]:
+            payload["nodes"] = arguments["nodes"]
+        else:
+            payload["query"] = arguments.get("query", "")
+            payload["content"] = arguments.get("content", "")
         if arguments.get("parent_id"):
             payload["parent_id"] = str(arguments["parent_id"])
         if arguments.get("title"):

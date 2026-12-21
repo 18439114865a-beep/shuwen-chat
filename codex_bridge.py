@@ -381,9 +381,12 @@ def spec_to_tree(spec: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def _health_ok(base_url: str) -> bool:
     try:
-        with urllib.request.urlopen(f"{base_url}/health", timeout=1.5) as resp:
+        with _LOCAL_OPENER.open(f"{base_url}/health", timeout=1.5) as resp:
             return 200 <= resp.status < 300
     except Exception:
         return False
@@ -448,7 +451,7 @@ def stage_tree(tree: dict[str, Any], base_url: str = DEFAULT_SHUWEN_URL) -> dict
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with _LOCAL_OPENER.open(req, timeout=10) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")

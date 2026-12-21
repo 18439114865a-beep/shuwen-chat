@@ -12,12 +12,12 @@ description: 将「树问（Shuwen）」作为 Codex 的实时侧边伴侣面板
 1. **开启 / 初始化任务树**：
    - 调用 `open_tree_in_shuwen(name, nodes, open_browser=false)` 或 `import_codex_session_to_shuwen(session_id="latest", open_browser=false)`。
    - 若 `live_listeners == 0`，使用 Codex 内置浏览器（`iab`）打开返回的 `url` 并调用 `await (await browser.capabilities.get("visibility")).set(true)` 显示在右侧侧边栏。
-2. **实时增量生成节点**：
-   - 每完成一个阶段或回答完追问后，调用 `append_node_to_shuwen(tree_id="active", parent_id=..., title=..., query=..., content=..., focus=true)`，右侧树问通过 SSE 实时长出节点并高亮。
+2. **实时自动长树（零延迟，默认免调 MCP）**：
+   - 日常追问与回答**无需**调用 `append_node_to_shuwen` 重复抄写全文：树问后台会自动监听 Codex 会话日志，在 1 秒内自动挂到右侧当前选中节点（或用户粘贴的引用节点）下；
+   - 仅当需要一次性拆出多个并行分支时，用 `append_node_to_shuwen(tree_id="active", parent_id=..., nodes=[...])` 批量提交。
 3. **追问引用**：
-   - 若用户说「针对右侧选中的节点追问」，调用 `get_active_shuwen_node()` 获取选中节点及完整分支路径；
-   - 若用户粘贴 `[引用树问节点: ... | tree:xxx node:yyy]`，调用 `get_shuwen_node_context(tree_id="xxx", node_id="yyy")`；
-   - 回答后调用 `append_node_to_shuwen` 将新追问挂在该节点下。
+   - 若用户说「针对右侧选中的节点追问」，调用 `get_active_shuwen_node()` 读取选中节点及分支路径，直接回答即可（后台自动挂节点）；
+   - 若用户粘贴 `[引用树问节点: ... | tree:xxx node:yyy]`，调用 `get_shuwen_node_context(tree_id="xxx", node_id="yyy")` 读取上下文，直接回答即可（后台自动挂到 `node:yyy` 下）。
 4. **反向定位节点**：
    - 调用 `focus_shuwen_node(node_id=<ID或关键词>)` 让右侧树问立即滚动并闪烁高亮目标节点。
 

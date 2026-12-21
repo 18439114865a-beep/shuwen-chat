@@ -466,6 +466,8 @@ dialog{width:min(440px,95vw);border:none;border-radius:20px;padding:24px;color:i
 #liveBadge::before{content:'';width:7px;height:7px;border-radius:50%;background:#b0b8b8}
 #liveBadge.on{color:#0f766e;background:#e6f6f5}
 #liveBadge.on::before{background:#10b981;box-shadow:0 0 0 3px #10b98133}
+#autoBtn{height:30px;padding:0 10px;border:1px solid var(--rule);border-radius:999px;background:white;font-size:12px;color:var(--sub);white-space:nowrap}
+#autoBtn.on{border-color:var(--teal);background:#e6f6f5;color:var(--teal);font-weight:600}
 #crumbs{display:none;align-items:center;gap:4px;padding:6px 24px;border-bottom:1px solid var(--rule);background:#fafcfc;font-size:12px;color:var(--sub);overflow-x:auto;scrollbar-width:thin;white-space:nowrap}
 #crumbs.show{display:flex}
 #crumbs button{padding:2px 6px;border-radius:6px;font-size:12px;color:var(--sub);max-width:180px;overflow:hidden;text-overflow:ellipsis}
@@ -491,7 +493,7 @@ dialog{width:min(440px,95vw);border:none;border-radius:20px;padding:24px;color:i
 @media(min-height:740px) and (min-width:801px){article{padding:18px 1px 16px}}
 @media(max-height:680px){header{height:49px}}
 </style>
-<header class="bar"><span id="logo" data-i="GitFork"></span><strong>树问</strong><select id="books" aria-label="切换对话"></select><button id="importCodex" data-i="GitBranch" title="从本机 Codex 对话导入为树"><span class="txt">导入 Codex</span></button><div class="grow"></div><span id="liveBadge" hidden title="与本地 Codex MCP 服务的实时同步状态">离线</span><button id="more" data-i="Ellipsis" title="管理对话、导入与导出"></button></header>
+<header class="bar"><span id="logo" data-i="GitFork"></span><strong>树问</strong><select id="books" aria-label="切换对话"></select><button id="importCodex" data-i="GitBranch" title="从本机 Codex 对话导入为树"><span class="txt">导入 Codex</span></button><div class="grow"></div><button id="autoBtn" hidden type="button" title="自动监听 Codex 会话日志并零延迟长树（点击可开启或暂停）">自动长树 · 开</button><span id="liveBadge" hidden title="与本地 Codex 伴侣服务的实时同步状态">离线</span><button id="more" data-i="Ellipsis" title="管理对话、导入与导出"></button></header>
 <main><div id="shade"></div><aside><div class="bar"><h2>对话树</h2><small id="count" class="grow"></small><button id="locate" title="定位当前节点" data-i="Focus"></button><button id="hide" title="收起" data-i="X"></button></div>
 <label class="bar find"><span data-i="Search"></span><input id="filter" class="grow" type="search" placeholder="搜索问题或回答" aria-label="搜索当前对话"></label><div id="matches" hidden></div><div id="tree"></div><footer class="bar"><small id="saved">保存在此浏览器</small><button id="backup" data-i="Download">导出整棵树</button></footer></aside>
 <section id="screen"><div class="bar" id="line"><button id="panel" data-i="PanelLeft" title="切换对话树"></button><span id="current" class="grow"></span><small id="depth"></small><button id="citeTop" class="cite-btn" type="button" title="复制当前节点引用到 Codex 追问">引用</button><button id="rename" title="重命名节点" data-i="Pencil"></button><button id="prune" title="删除此分支" data-i="Trash2"></button></div>
@@ -756,7 +758,24 @@ function handleLiveEvent(msg){
   if(!nid||!book.nodes[nid])return;
   $('filter').value='';data.index=idx;t=book;book.selectedId=nid;render();save();flashTarget(nid);
   note('已定位节点「'+book.nodes[nid].title+'」');
+  return;
  }
+ if(msg.type==='autofollow'){setAutoUi(!!msg.enabled)}
+}
+let _autoOn=true;
+function setAutoUi(on){
+ _autoOn=!!on;const b=$('autoBtn');if(!b)return;
+ b.hidden=false;b.classList.toggle('on',_autoOn);b.textContent=_autoOn?'自动长树 · 开':'自动长树 · 关';
+}
+async function initAutoFollow(){
+ if(!_isLocalSrv)return;
+ try{const r=await fetch('/api/companion/autofollow');if(r.ok){const j=await r.json();setAutoUi(j.enabled)}}catch{}
+}
+async function toggleAutoFollow(){
+ try{
+  const r=await fetch('/api/companion/autofollow',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:!_autoOn})});
+  if(r.ok){const j=await r.json();setAutoUi(j.enabled);note(j.enabled?'已开启自动长树：Codex 每轮回答完自动挂到选中节点（0 延迟）':'已暂停自动长树')}
+ }catch{note('切换自动长树失败')}
 }
 function connectLiveEvents(){
  if(!_isLocalSrv||typeof EventSource==='undefined')return;
@@ -768,9 +787,10 @@ function connectLiveEvents(){
   _es.addEventListener('shuwen',ev=>{try{handleLiveEvent(JSON.parse(ev.data))}catch{}});
  }catch{}
 }
+if($('autoBtn'))$('autoBtn').onclick=toggleAutoFollow;
 if($('citeActive'))$('citeActive').onclick=()=>citeNode(t,here());
 if($('citeTop'))$('citeTop').onclick=()=>citeNode(t,here());
-connectLiveEvents();
+connectLiveEvents();initAutoFollow();
 checkUrlImport();render();document.fonts.ready.then(()=>{$('thread').scrollTop=$('thread').scrollHeight});
 
 </script></html>

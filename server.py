@@ -43,6 +43,7 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 import codex_bridge  # noqa: E402
+import codex_watcher  # noqa: E402
 
 
 def _short_title(text: str, limit: int = 28) -> str:
@@ -93,6 +94,8 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
         self.state_lock = threading.RLock()
         self.sse_clients: list[queue.Queue[str]] = []
         self.active_state: dict[str, Any] = {}
+        self.last_manual_append_at: float = 0.0
+        self.watcher = codex_watcher.CodexAutoWatcher(self.handle_codex_turn)
 
         super().__init__(server_address, handler_cls)
 
@@ -141,6 +144,46 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
                 old.unlink()
             except OSError:
                 pass
+
+    def handle_codex_turn(self, ev: dict[str, Any]) -> None:
+        query = str(ev.get("query") or "").strip()
+        answer = str(ev.get("answer") or "").strip()
+        if not query or not answer:
+            return
+        title = _short_title(str(ev.get("title_source") or query))
+        with self.state_lock:
+            if time.time() - self.last_manual_append_at < 8.0:
+                if str(self.active_state.get("content") or "").strip()[:120] == answer[:120]:
+                    return
+            target_tid = str(ev.get("cited_tree_id") or self.active_state.get("tree_id") or "")
+            parent_hint = str(ev.get("cited_node_id") or self.active_state.get("node_id") or "")
+            tree = self.load_tree(target_tid) if target_tid else None
+            if tree is not None:
+                nodes = tree.get("nodes") or {}
+                pid = parent_hint if parent_hint in nodes else next((k for k in nodes if parent_hint and k.startswith(parent_hint)), None)
+                pid = pid or tree.get("selectedId") or tree.get("rootId")
+                new_id = str(uuid.uuid4())
+                new_node = {"id": new_id, "parentId": pid, "query": query, "content": answer, "title": title, "children": [], "createdAt": int(time.time() * 1000)}
+                nodes[new_id] = new_node
+                nodes[pid].setdefault("children", []).append(new_id)
+                tree["selectedId"] = new_id
+                self.active_state = {"tree_id": target_tid, "tree_name": tree.get("name", ""), "node_id": new_id, "node_title": title, "query": query, "content": answer, "path": _extract_path(tree, new_id), "updated_at": time.time()}
+                self.save_tree(target_tid, tree)
+                ev_payload = {"type": "node_appended", "tree_id": target_tid, "parent_id": pid, "node": new_node, "focus": True, "source": "auto"}
+            elif target_tid and target_tid == self.active_state.get("tree_id") and parent_hint:
+                new_id = str(uuid.uuid4())
+                new_node = {"id": new_id, "parentId": parent_hint, "query": query, "content": answer, "title": title, "children": [], "createdAt": int(time.time() * 1000)}
+                self.active_state = {**self.active_state, "node_id": new_id, "node_title": title, "query": query, "content": answer, "updated_at": time.time()}
+                ev_payload = {"type": "node_appended", "tree_id": target_tid, "parent_id": parent_hint, "node": new_node, "focus": True, "source": "auto"}
+            else:
+                stage_id = uuid.uuid4().hex[:12]
+                tree = codex_bridge.spec_to_tree({"name": str(ev.get("session_title") or title), "nodes": [{"title": title, "query": query, "content": answer, "selected": True}]})
+                tree["serverId"] = stage_id
+                sel_id = tree["selectedId"]
+                self.save_tree(stage_id, tree)
+                self.active_state = {"tree_id": stage_id, "tree_name": tree["name"], "node_id": sel_id, "node_title": title, "query": query, "content": answer, "path": _extract_path(tree, sel_id), "updated_at": time.time()}
+                ev_payload = {"type": "tree_opened", "tree_id": stage_id, "tree": tree, "focus_node_id": sel_id, "source": "auto"}
+        self.broadcast_event(ev_payload)
 
 
 class ShuwenHandler(BaseHTTPRequestHandler):
@@ -344,55 +387,42 @@ class ShuwenHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": f"无效请求体：{exc}"})
             return
 
-        query = str(body.get("query") or body.get("question") or "").strip()
-        content = str(body.get("content") or body.get("answer") or "").strip()
-        if not query or not content:
+        raw_items = body.get("nodes") if isinstance(body.get("nodes"), list) and body.get("nodes") else [body]
+        items: list[dict[str, Any]] = []
+        for it in raw_items:
+            if not isinstance(it, dict):
+                continue
+            q = str(it.get("query") or it.get("question") or it.get("title") or "").strip()
+            c = str(it.get("content") or it.get("answer") or "").strip()
+            if not q or not c:
+                self._send_json(400, {"error": "每个节点均需包含 query 与 content"})
+                return
+            items.append({"query": q, "content": c, "title": str(it.get("title") or "").strip() or _short_title(q), "selected": bool(it.get("selected"))})
+        if not items:
             self._send_json(400, {"error": "query 与 content 均为必填字段"})
             return
-        title = str(body.get("title") or "").strip() or _short_title(query)
         focus = bool(body.get("focus", True))
         parent_hint = body.get("parent_id")
 
         with server.state_lock:
+            server.last_manual_append_at = time.time()
             target_tid = tree_id
             if target_tid == "active":
                 target_tid = str(server.active_state.get("tree_id") or "")
             tree = server.load_tree(target_tid) if target_tid else None
 
-            # Fallback: if browser active tree wasn't created via server yet, push a live event for browser-local tree
             if tree is None:
                 if target_tid and target_tid == server.active_state.get("tree_id"):
                     parent_id = str(parent_hint or server.active_state.get("node_id") or "")
-                    new_id = str(uuid.uuid4())
-                    new_node = {
-                        "id": new_id,
-                        "parentId": parent_id,
-                        "query": query,
-                        "content": content,
-                        "title": title,
-                        "children": [],
-                        "createdAt": int(time.time() * 1000),
-                    }
-                    listeners = server.broadcast_event(
-                        {
-                            "type": "node_appended",
-                            "tree_id": target_tid,
-                            "parent_id": parent_id,
-                            "node": new_node,
-                            "focus": focus,
-                        }
-                    )
-                    self._send_json(
-                        200,
-                        {
-                            "tree_id": target_tid,
-                            "parent_id": parent_id,
-                            "node_id": new_id,
-                            "title": title,
-                            "live_listeners": listeners,
-                            "url": f"http://{server.bind_host}:{server.bind_port}/",
-                        },
-                    )
+                    added: list[dict[str, Any]] = []
+                    listeners = 0
+                    for idx, it in enumerate(items):
+                        nid = str(uuid.uuid4())
+                        node = {"id": nid, "parentId": parent_id, "query": it["query"], "content": it["content"], "title": it["title"], "children": [], "createdAt": int(time.time() * 1000)}
+                        added.append(node)
+                        listeners = server.broadcast_event({"type": "node_appended", "tree_id": target_tid, "parent_id": parent_id, "node": node, "focus": focus and idx == len(items) - 1})
+                    last = added[-1]
+                    self._send_json(200, {"tree_id": target_tid, "parent_id": parent_id, "node_id": last["id"], "title": last["title"], "added": [{"id": n["id"], "title": n["title"]} for n in added], "live_listeners": listeners, "url": f"http://{server.bind_host}:{server.bind_port}/"})
                     return
                 self._send_json(404, {"error": f"未找到对话树 {tree_id}，请先调用 open_tree_in_shuwen 创建树"})
                 return
@@ -408,48 +438,51 @@ class ShuwenHandler(BaseHTTPRequestHandler):
                 self._send_json(404, {"error": f"在对话树 {target_tid} 中未找到父节点：{parent_hint}"})
                 return
 
-            new_id = str(uuid.uuid4())
-            new_node = {
-                "id": new_id,
-                "parentId": parent_id,
-                "query": query,
-                "content": content,
-                "title": title,
-                "children": [],
-                "createdAt": int(time.time() * 1000),
-            }
-            tree["nodes"][new_id] = new_node
-            tree["nodes"][parent_id].setdefault("children", []).append(new_id)
+            added_nodes: list[dict[str, Any]] = []
+            focus_node: dict[str, Any] | None = None
+            for it in items:
+                nid = str(uuid.uuid4())
+                node = {"id": nid, "parentId": parent_id, "query": it["query"], "content": it["content"], "title": it["title"], "children": [], "createdAt": int(time.time() * 1000)}
+                tree["nodes"][nid] = node
+                tree["nodes"][parent_id].setdefault("children", []).append(nid)
+                added_nodes.append(node)
+                if it["selected"]:
+                    focus_node = node
+            if focus_node is None:
+                focus_node = added_nodes[-1]
             if focus:
-                tree["selectedId"] = new_id
+                tree["selectedId"] = focus_node["id"]
                 server.active_state = {
                     "tree_id": target_tid,
                     "tree_name": tree.get("name", ""),
-                    "node_id": new_id,
-                    "node_title": title,
-                    "query": query,
-                    "content": content,
-                    "path": _extract_path(tree, new_id),
+                    "node_id": focus_node["id"],
+                    "node_title": focus_node["title"],
+                    "query": focus_node["query"],
+                    "content": focus_node["content"],
+                    "path": _extract_path(tree, focus_node["id"]),
                     "updated_at": time.time(),
                 }
             server.save_tree(target_tid, tree)
 
-        listeners = server.broadcast_event(
-            {
-                "type": "node_appended",
-                "tree_id": target_tid,
-                "parent_id": parent_id,
-                "node": new_node,
-                "focus": focus,
-            }
-        )
+        listeners = 0
+        for node in added_nodes:
+            listeners = server.broadcast_event(
+                {
+                    "type": "node_appended",
+                    "tree_id": target_tid,
+                    "parent_id": parent_id,
+                    "node": node,
+                    "focus": focus and node["id"] == focus_node["id"],
+                }
+            )
         self._send_json(
             200,
             {
                 "tree_id": target_tid,
                 "parent_id": parent_id,
-                "node_id": new_id,
-                "title": title,
+                "node_id": focus_node["id"],
+                "title": focus_node["title"],
+                "added": [{"id": n["id"], "title": n["title"]} for n in added_nodes],
                 "live_listeners": listeners,
                 "url": f"http://{server.bind_host}:{server.bind_port}/?import={target_tid}",
             },
@@ -633,11 +666,16 @@ class ShuwenHandler(BaseHTTPRequestHandler):
                     "service": "shuwen-companion",
                     "codex_available": codex_bridge.has_codex_sessions(),
                     "live_listeners": sse_count,
+                    "auto_follow": server.watcher.enabled,
                 },
             )
             return
         if path == "/api/events":
             self._handle_sse_events()
+            return
+        if path == "/api/companion/autofollow":
+            server = self.server  # type: ignore[assignment]
+            self._send_json(200, server.watcher.status())
             return
         if path == "/api/companion/active":
             self._handle_get_active()
@@ -673,6 +711,17 @@ class ShuwenHandler(BaseHTTPRequestHandler):
         if path == "/api/companion/active":
             self._handle_set_active()
             return
+        if path == "/api/companion/autofollow":
+            server: ShuwenHTTPServer = self.server  # type: ignore[assignment]
+            try:
+                body = self._read_json_body()
+            except Exception as exc:
+                self._send_json(400, {"error": f"无效请求体：{exc}"})
+                return
+            enabled = server.watcher.set_enabled(bool(body.get("enabled", True)))
+            server.broadcast_event({"type": "autofollow", "enabled": enabled})
+            self._send_json(200, server.watcher.status())
+            return
         if path == "/api/companion/focus":
             self._handle_focus_node()
             return
@@ -707,8 +756,9 @@ def main() -> None:
         html_path=HTML_PATH,
         staged_dir=STAGED_DIR,
     )
+    httpd.watcher.start()
     sys.stderr.write(
-        f"[shuwen] Companion server listening on http://{args.host}:{args.port}\n"
+        f"[shuwen] Companion server listening on http://{args.host}:{args.port} (auto-follow: on)\n"
     )
     sys.stderr.flush()
     try:
@@ -716,6 +766,7 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        httpd.watcher.stop()
         httpd.server_close()
 
 
