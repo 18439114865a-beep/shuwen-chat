@@ -65,20 +65,30 @@ python server.py --upstream none
 2. 点击右上角 **模型设置**，填写 `接口地址`、`模型名称`、`API 密钥`（密钥仅存在当前页面内存，刷新清除）。
 3. 开始树状追问。
 
-### 模式 3：安装 Codex 全局 Skill（在 Codex 对话里一句话唤起树问）
+### 模式 3：接入 Codex 原生 MCP 工具 + 全局 Skill（推荐，一句话免命令直出）
 
-- **Windows (PowerShell)**：
-  ```powershell
-  powershell -ExecutionPolicy Bypass -File scripts/install-codex-skill.ps1
-  ```
-- **macOS / Linux**：
-  ```bash
-  bash scripts/install-codex-skill.sh
-  ```
+1. **安装零依赖 MCP Server**（注册 `[mcp_servers.shuwen]` 到 `~/.codex/config.toml`，让 Codex 原生拥有 `open_tree_in_shuwen`、`import_codex_session_to_shuwen`、`list_codex_sessions` 三个工具）：
+   - **Windows (PowerShell)**：
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File scripts/install-codex-mcp.ps1
+     ```
+   - **macOS / Linux**：
+     ```bash
+     bash scripts/install-codex-mcp.sh
+     ```
+2. **安装 Codex 全局 Skill**（可选，让 Codex 更精准识别「用树问打开」等触发词）：
+   - **Windows (PowerShell)**：
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File scripts/install-codex-skill.ps1
+     ```
+   - **macOS / Linux**：
+     ```bash
+     bash scripts/install-codex-skill.sh
+     ```
 
-安装完成后重启或新开一个 Codex 对话，即可在对话中直接说：
-- 「**用树问打开继续追问**」→ 自动把当前 Codex 对话清洗并导入树问打开；
-- 「**把刚才的几种解法生成树问节点打开**」→ Codex 直接按父子分支组织好节点并弹出浏览器。
+安装完成后重启 Codex Desktop / CLI，在任意对话中直接说：
+- 「**用树问打开继续追问**」→ Codex 直接调用 `import_codex_session_to_shuwen` 导入当前对话并弹出页面；
+- 「**把刚才改的模块/思路拆成分支，用树问打开**」→ Codex 直接调用 `open_tree_in_shuwen` 一步建好分支树并弹出页面（无需跑命令行脚本）。
 
 ---
 

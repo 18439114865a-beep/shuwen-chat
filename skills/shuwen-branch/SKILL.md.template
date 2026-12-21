@@ -1,68 +1,36 @@
 ---
 name: shuwen-branch
-description: 将当前 Codex 对话或当前讨论的多条思路/解法直接生成「树问（Shuwen）」分支对话节点，并自动打开本地树问页面，方便用户点击任意节点继续追问。当用户提到“用树问打开”、“转到树问”、“生成树问节点”、“展开成对话树继续追问”、“树状追问”或使用 $shuwen-branch 时触发。
+description: 将当前 Codex 对话或当前讨论的多条思路/解法/模块拆解直接生成「树问（Shuwen）」分支对话节点，并自动打开本地树问页面，方便用户点击任意节点继续追问。当用户提到“用树问打开”、“转到树问”、“生成树问节点”、“展开成对话树继续追问”、“树状追问”或使用 $shuwen-branch 时触发。
 ---
 
 # 树问（Shuwen）联动技能
 
 本地「树问」服务默认运行在 `http://127.0.0.1:2456`。
-桥接脚本 `codex_bridge.py` 会自动检测并拉起本地服务、写入对话树并打开浏览器。
+
+## 优先方式：直接调用 `shuwen` MCP 原生工具（一步直出）
+
+如果当前会话已加载 `shuwen` MCP 工具，**优先直接调用**：
+
+1. **按分支直接建树（推荐用于多解法、模块复盘、概念拆解）**：调用 `open_tree_in_shuwen`（参数：`name`、`nodes`、可选 `system`、`open_browser: true`）。
+2. **把当前 Codex 对话原样导入树问**：调用 `import_codex_session_to_shuwen`（`session_id: "latest"`, `open_browser: true`）。
+3. **列出本机历史 Codex 对话**：调用 `list_codex_sessions`。
+
+## 兜底方式：命令行桥接（仅当未配置 MCP 时）
 
 - Python 路径：`{{PYTHON_CMD}}`
 - 桥接脚本：`{{BRIDGE_PATH}}`
 
-## 使用方式（根据用户意图二选一）
-
-### 模式一：把当前 Codex 对话原样导入树问
-适用于用户说「用树问打开」「把当前对话转到树问继续追问」等：
-
-```bash
-"{{PYTHON_CMD}}" "{{BRIDGE_PATH}}" from-codex --session latest --open
-```
-
-- 自动读取 `~/.codex/sessions/` 中当前最新会话，过滤系统指令与中间 commentary 播报，并跳过末尾尚未回答的触发指令本身。
-- 命令输出 JSON 包含 `{"id": "...", "name": "...", "nodes": N, "url": "http://127.0.0.1:2456/?import=..."}`。
-
-### 模式二：直接生成多分支树节点并打开（推荐用于多解法、知识拆解、方案对比）
-适用于用户说「把这几种解法做成树问节点打开」「按知识点展开成树让我继续追问」等：
-
-1. 将当前对话核心内容整理为简洁的嵌套分支 JSON（UTF-8，支持 Markdown 与 LaTeX `$...$` / `$$...$$`）：
-
-```json
-{
-  "name": "简短对话标题",
-  "system": "可选系统提示词（留空则不设）",
-  "nodes": [
-    {
-      "title": "原题 / 主题",
-      "query": "原始问题或主题说明",
-      "content": "总体分析或背景（Markdown / LaTeX）",
-      "selected": true,
-      "children": [
-        {
-          "title": "分支一标题",
-          "query": "针对分支一的提问",
-          "content": "分支一的完整详细回答"
-        },
-        {
-          "title": "分支二标题",
-          "query": "针对分支二的提问",
-          "content": "分支二的完整详细回答"
-        }
-      ]
-    }
-  ]
-}
-```
-
-2. 将该 JSON 写入临时 UTF-8 文件并执行：
-
-```bash
-"{{PYTHON_CMD}}" "{{BRIDGE_PATH}}" from-json "<temp-json-path>" --open
-```
+- 原样导入当前对话：
+  ```bash
+  "{{PYTHON_CMD}}" "{{BRIDGE_PATH}}" from-codex --session latest --open
+  ```
+- 嵌套分支 JSON 建树：
+  ```bash
+  "{{PYTHON_CMD}}" "{{BRIDGE_PATH}}" from-json "<temp-json-path>" --open
+  ```
 
 ## 执行要求与回复规范
 
 1. 确保节点内容完整、准确、保留公式与关键推导。
 2. `selected: true` 放在用户最可能立刻继续追问的节点。
-3. 命令执行成功后，在回复中附上可点击的 Markdown 链接 `[在树问中打开](http://127.0.0.1:2456/?import=...)` 并简要列出已生成的树结构。
+3. 执行成功后，在回复中附上可点击的 Markdown 链接 `[在树问中打开](http://127.0.0.1:2456/?import=...)` 并简要列出已生成的树结构。
