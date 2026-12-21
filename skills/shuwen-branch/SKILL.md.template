@@ -1,33 +1,28 @@
 ---
 name: shuwen-branch
-description: 将当前 Codex 对话或当前讨论的多条思路/解法/模块拆解直接生成「树问（Shuwen）」分支对话节点，并直接嵌在 Codex 内置浏览器侧边栏（In-App Browser / iab）中打开，方便用户在同一窗口内点击任意节点继续追问。当用户提到“用树问打开”、“转到树问”、“生成树问节点”、“展开成对话树继续追问”、“树状追问”或使用 $shuwen-branch 时触发。
+description: 将「树问（Shuwen）」作为 Codex 的实时侧边伴侣面板：实时生成与增量追加分支节点、读取用户右侧当前选中节点或粘贴的节点引用（[引用树问节点: ...]）并在 Codex 中回答后自动挂回该节点、以及反向高亮定位节点。当用户提到“用树问打开”、“实时生成节点”、“针对右侧选中节点追问”、“[引用树问节点”、“定位到节点”、“展开成对话树”或使用 $shuwen-branch 时触发。
 ---
 
-# 树问（Shuwen）联动技能（支持嵌入 Codex 内置浏览器侧边栏）
+# 树问（Shuwen）Codex 实时伴侣技能
 
-本地「树问」服务默认运行在 `http://127.0.0.1:2456`。
+「树问」充当 Codex 右侧的**实时树状导航与引用伴侣**（伴侣模式默认隐藏对话输入栏，专注树目录、节点预览、引用追问与定位高亮）。
 
-## 标准执行流程（优先嵌入 Codex 内置浏览器侧边栏）
+## 四大核心工作流（优先调用 `shuwen` MCP 工具）
 
-### 第一步：生成并暂存对话树（优先调 `shuwen` MCP 原生工具）
-- **按分支建树（推荐用于多解法、模块复盘、概念拆解）**：
-  调用 MCP 工具 `open_tree_in_shuwen`（参数：`name`、`nodes`、可选 `system`，**保持 `open_browser: false`**）。
-- **把当前 Codex 对话原样导入**：
-  调用 MCP 工具 `import_codex_session_to_shuwen`（`session_id: "latest"`, **`open_browser: false`**）。
-- **列出历史对话**：调用 `list_codex_sessions`。
-- （仅当未配置 MCP 时兜底 CLI：
-  `"{{PYTHON_CMD}}" "{{BRIDGE_PATH}}" from-codex --session latest` 或 `"{{PYTHON_CMD}}" "{{BRIDGE_PATH}}" from-json "<temp-json-path>"`）
+1. **开启 / 初始化任务树**：
+   - 调用 `open_tree_in_shuwen(name, nodes, open_browser=false)` 或 `import_codex_session_to_shuwen(session_id="latest", open_browser=false)`。
+   - 若 `live_listeners == 0`，使用 Codex 内置浏览器（`iab`）打开返回的 `url` 并调用 `await (await browser.capabilities.get("visibility")).set(true)` 显示在右侧侧边栏。
+2. **实时增量生成节点**：
+   - 每完成一个阶段或回答完追问后，调用 `append_node_to_shuwen(tree_id="active", parent_id=..., title=..., query=..., content=..., focus=true)`，右侧树问通过 SSE 实时长出节点并高亮。
+3. **追问引用**：
+   - 若用户说「针对右侧选中的节点追问」，调用 `get_active_shuwen_node()` 获取选中节点及完整分支路径；
+   - 若用户粘贴 `[引用树问节点: ... | tree:xxx node:yyy]`，调用 `get_shuwen_node_context(tree_id="xxx", node_id="yyy")`；
+   - 回答后调用 `append_node_to_shuwen` 将新追问挂在该节点下。
+4. **反向定位节点**：
+   - 调用 `focus_shuwen_node(node_id=<ID或关键词>)` 让右侧树问立即滚动并闪烁高亮目标节点。
 
-上一步会返回 JSON 中的目标地址：`url = "http://127.0.0.1:2456/?import=..."`。
-
-### 第二步：在 Codex 内置浏览器（In-App Browser / `iab`）侧边栏打开
-只要当前处于 Codex Desktop 且内置浏览器 `iab` 可用（不要默认弹外部浏览器）：
-1. 获取内置浏览器（`iab`）句柄，复用已有的 `127.0.0.1:2456` 标签页或新建标签页打开返回的 `url`；
-2. **将内置浏览器面板设为可见**（`await (await browser.capabilities.get("visibility")).set(true)`），让树问直接嵌在 Codex 窗口右侧；
-3. 仅当用户明确要求「用外部浏览器打开」或当前处于无内置浏览器的纯 CLI 环境时，才传 `open_browser: true`（或加 `--open`）。
-
-## 内容与回复规范
-
-1. 确保节点内容完整、准确、保留公式与关键推导。
-2. `selected: true` 放在用户最可能立刻继续追问的节点。
-3. 在最终回复中附上 `[在树问中打开](http://127.0.0.1:2456/?import=...)` 并简要展示已生成的树结构。
+## 兜底命令行（仅当未配置 MCP 时）
+- Python：`{{PYTHON_CMD}}`
+- 桥接脚本：`{{BRIDGE_PATH}}`
+- 原样导入：`"{{PYTHON_CMD}}" "{{BRIDGE_PATH}}" from-codex --session latest`
+- 嵌套 JSON：`"{{PYTHON_CMD}}" "{{BRIDGE_PATH}}" from-json "<temp-json-path>"`

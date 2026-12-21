@@ -28,9 +28,13 @@
 - **树状分支追问**：点击任意历史回答即可开枝追问，每个分支拥有独立上下文与独立草稿，互不污染。
 - **开箱即用 & 零依赖**：前端为离线单文件 [shuwen.html](shuwen.html)（内置 Markdown、KaTeX 数学公式渲染、搜索、本地自动保存、JSON / Markdown 导入导出）；本地服务 [server.py](server.py) 仅使用 Python 3 标准库，无需 `pip install`。
 - **通用 OpenAI 兼容**：支持 OpenAI、DeepSeek、OpenRouter、One-API / New-API、Ollama、LM Studio、vLLM 以及 `codex-lb`，并支持顶栏快速切换模型、推理强度（`reasoning_effort`）和 Fast 加速档（`service_tier: "priority"`）。
+- **Codex 实时伴侣模式（无需独立对话栏、免 API Key）**：
+  - 嵌在 Codex 内置浏览器（In-App Browser）侧边栏时自动进入**伴侣模式**（隐藏底部对话输入栏，专注树目录、内容阅读、引用与定位，随时可一键切回独立对话模式）；
+  - **实时长树（SSE）**：通过 MCP 工具 `open_tree_in_shuwen` / `append_node_to_shuwen`，Codex 每完成一个阶段或追问，右侧树问免刷新实时长出新节点并闪烁高亮；
+  - **双向追问引用**：右侧选中任意节点自动同步给 Codex（直接说「针对右侧选中节点追问」，Codex 通过 `get_active_shuwen_node` 精准获取分支上下文），也支持一键点击 **「引用追问」** 复制节点坐标回 Codex 追问；
+  - **反向定位节点**：Codex 可调用 `focus_shuwen_node` 远程展开、滚动并高亮目标节点。
 - **深度联动 OpenAI Codex**（可选）：
-  - **一键从 Codex 历史导入**：直接读取本机 `~/.codex/sessions/`，自动过滤系统指令与中间播报噪音，把任意 Codex 对话导入成树继续分支追问。
-  - **Codex 全局 Skill**：在任意 Codex 对话中说一句「用树问打开」或「把这几种解法生成树问节点打开」，自动构造树节点并弹出浏览器页面。
+  - **一键从 Codex 历史导入**：直接读取本机 `~/.codex/sessions/`，自动过滤系统指令与中间播报噪音，把任意 Codex 对话导入成树。
 - **图片 / 视频 / 代码附件**：支持 `Ctrl+V` 直接粘贴截图、拖拽或点击「图片/视频」上传多张图片（自动压缩并按 OpenAI `image_url` 发送）、导入 `.mp4` / `.webm` 视频（浏览器本地自动抽取带时间戳关键帧，并可自动转写音轨文字一起提问），也支持直接拖入代码/文本文件（`.py` / `.js` / `.md` / `.json` 等）辅助追问。
 - **语音转文字输入**：输入框内置「语音输入」按钮，支持双引擎识别——优先调用接口 `/v1/audio/transcriptions`（浏览器本地编码为 16kHz WAV，自动适配 `gpt-4o-transcribe` / `whisper-1`，完美兼容 `codex-lb` 与 OpenAI API），无接口或接口不支持时自动回退至浏览器原生语音识别（Web Speech API）。
 - **纯离线也能用**：内置「手动记录」模式，无需 API Key 也可整理任意对话树。

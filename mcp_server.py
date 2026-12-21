@@ -2,10 +2,14 @@
 """
 树问（Shuwen）零依赖 MCP Server（stdio / JSON-RPC 2.0）
 
-为 Codex Desktop / Codex CLI 及任意支持 MCP 的客户端提供原生工具：
-- open_tree_in_shuwen            直接传入嵌套分支结构，一步生成对话树并在浏览器打开
-- import_codex_session_to_shuwen 将当前或指定 Codex 对话原样清洗导入树问并打开
-- list_codex_sessions            列出本机最近的 Codex 对话记录
+作为 Codex 的「实时树状导航伴侣」，提供 6 个原生工具：
+- open_tree_in_shuwen            创建/推送完整分支树，并通过 SSE 实时更新侧边栏
+- append_node_to_shuwen          在指定父节点（或右侧当前选中节点）下实时挂载新子节点
+- get_active_shuwen_node         读取用户在右侧树问中当前选中的节点及其完整祖先分支路径
+- get_shuwen_node_context        按 tree_id + node_id（如用户粘贴的引用标签）读取节点与分支上下文
+- focus_shuwen_node              在右侧树问中反向定位、展开并闪烁高亮指定节点（支持 ID 或关键词）
+- import_codex_session_to_shuwen 原样清洗并导入本机 Codex 会话
+- list_codex_sessions            列出本机最近的 Codex 会话记录
 """
 
 from __future__ import annotations
@@ -13,6 +17,9 @@ from __future__ import annotations
 import json
 import os
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -23,34 +30,26 @@ if str(APP_DIR) not in sys.path:
 import codex_bridge  # noqa: E402
 
 SERVER_NAME = "shuwen"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.1.0"
 DEFAULT_SHUWEN_URL = os.environ.get("SHUWEN_URL", "http://127.0.0.1:2456").rstrip("/")
 
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "open_tree_in_shuwen",
         "description": (
-            "将当前讨论的多条思路、模块拆解或多种解法直接构造成「树问（Shuwen）」分支对话树，"
-            "推送到本地树问服务并自动打开浏览器，让用户点击任意节点继续追问。"
-            "优先使用此工具代替手动执行命令行脚本。"
+            "创建一棵新的「树问（Shuwen）」分支对话树并实时推送到侧边栏伴侣界面。"
+            "若右侧树问已打开，页面会通过 SSE 实时切换到该树；若尚未打开，请在 Codex 内置浏览器 (iab) 中打开返回的 url 并调用 visibility.set(true)。"
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "name": {
-                    "type": "string",
-                    "description": "简短对话树标题（例如：项目改动复盘 / 概念拆解）",
-                },
-                "system": {
-                    "type": "string",
-                    "description": "可选的系统提示词（应用于后续在该对话树中的追问）",
-                },
+                "name": {"type": "string", "description": "简短对话树标题"},
+                "system": {"type": "string", "description": "可选系统提示词"},
                 "nodes": {
                     "type": "array",
                     "description": (
-                        "顶层节点数组。每个节点包含 title（节点标题）、query（问题）、"
-                        "content（完整 Markdown/LaTeX 回答）、可选 selected（是否默认选中）"
-                        "与可选 children（子节点数组，支持任意深度递归分支）。"
+                        "顶层节点数组。每个节点包含 title（节点标题）、query（问题/主题）、"
+                        "content（完整 Markdown/LaTeX 内容）、可选 selected（默认选中）与 children（任意深度子分支）。"
                     ),
                     "items": {
                         "type": "object",
@@ -66,11 +65,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "open_browser": {
                     "type": "boolean",
-                    "description": (
-                        "是否弹出系统外部浏览器（默认 false）。在 Codex Desktop 中请保持 false，"
-                        "拿到返回的 url 后优先在 Codex 内置浏览器（In-App Browser / iab）侧边栏打开并显示；"
-                        "仅在无内置浏览器的纯 CLI 环境或用户要求外部浏览器时传 true。"
-                    ),
+                    "description": "是否弹出系统外部浏览器（默认 false；Codex Desktop 请保持 false 并用内置浏览器 iab 打开）",
                     "default": False,
                 },
             },
@@ -78,25 +73,91 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "append_node_to_shuwen",
+        "description": (
+            "在树问中实时追加一个新子节点（无需刷新页面）。"
+            "当用户在 Codex 中追问某个节点、或每完成一个任务阶段时调用此工具，"
+            "将本轮问答或结论挂在指定父节点（默认挂在右侧当前选中节点）下并自动高亮定位。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "tree_id": {
+                    "type": "string",
+                    "description": "目标对话树 ID；留空或传 'active' 表示当前活跃对话树",
+                    "default": "active",
+                },
+                "parent_id": {
+                    "type": "string",
+                    "description": "父节点 ID（或节点标题关键词）；留空则默认挂在用户右侧当前选中的节点下",
+                },
+                "title": {"type": "string", "description": "新节点简短标题（可选，不填则从 query 截取）"},
+                "query": {"type": "string", "description": "用户追问或该阶段小标题"},
+                "content": {"type": "string", "description": "Codex 的完整回答、改动总结或推导（Markdown/LaTeX）"},
+                "focus": {
+                    "type": "boolean",
+                    "description": "追加后是否自动在右侧树问中选中并高亮定位到该新节点（默认 true）",
+                    "default": True,
+                },
+            },
+            "required": ["query", "content"],
+        },
+    },
+    {
+        "name": "get_active_shuwen_node",
+        "description": (
+            "获取用户在右侧「树问」侧边栏中当前选中的节点信息（包含 tree_id、node_id、节点标题、问答内容以及从根节点到该节点的完整分支路径）。"
+            "当用户说「针对右边选中的节点追问」「就刚才点开的那个分支继续问」时立即调用此工具。"
+        ),
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_shuwen_node_context",
+        "description": (
+            "根据 tree_id 与 node_id（通常来自用户粘贴的 [引用树问节点: ... | tree:xxx node:yyy] 标签）"
+            "读取该节点的完整分支路径上下文与子节点列表。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "tree_id": {"type": "string", "description": "对话树 ID"},
+                "node_id": {"type": "string", "description": "节点 ID（支持完整 ID、前缀或标题关键词）"},
+            },
+            "required": ["tree_id", "node_id"],
+        },
+    },
+    {
+        "name": "focus_shuwen_node",
+        "description": (
+            "在右侧「树问」侧边栏中远程定位、展开并闪烁高亮指定节点（无需刷新页面）。"
+            "支持传 node_id 或标题/问题关键词。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "node_id": {"type": "string", "description": "目标节点 ID，或节点标题/问题关键词"},
+                "tree_id": {"type": "string", "description": "可选对话树 ID；留空则在当前活跃对话树中定位"},
+            },
+            "required": ["node_id"],
+        },
+    },
+    {
         "name": "import_codex_session_to_shuwen",
         "description": (
             "将本机当前最新或指定 ID 的 Codex 对话原样清洗（自动过滤系统提示与中间播报噪音）"
-            "并导入「树问（Shuwen）」，可选自动打开浏览器，让用户从任意历史轮次开分支追问。"
+            "并推送到「树问」侧边栏伴侣界面。"
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "session_id": {
                     "type": "string",
-                    "description": "Codex 会话 ID，默认 'latest' 表示当前最新会话",
+                    "description": "Codex 会话 ID，默认 'latest'",
                     "default": "latest",
                 },
                 "open_browser": {
                     "type": "boolean",
-                    "description": (
-                        "是否弹出系统外部浏览器（默认 false）。在 Codex Desktop 中请保持 false，"
-                        "拿到 url 后优先在 Codex 内置浏览器（In-App Browser / iab）侧边栏打开并显示。"
-                    ),
+                    "description": "是否弹出系统外部浏览器（默认 false；Codex Desktop 请用内置浏览器 iab 打开）",
                     "default": False,
                 },
             },
@@ -121,10 +182,36 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 
+def _http_json(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    codex_bridge.ensure_shuwen_running(DEFAULT_SHUWEN_URL)
+    url = f"{DEFAULT_SHUWEN_URL}{path}"
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json; charset=utf-8"} if data is not None else {}
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        try:
+            err_obj = json.loads(detail)
+            msg = err_obj.get("error") or detail
+        except Exception:
+            msg = detail
+        raise RuntimeError(f"HTTP {exc.code}: {msg}") from exc
+
+
 def _write_message(msg: dict[str, Any]) -> None:
     raw = (json.dumps(msg, ensure_ascii=False) + "\n").encode("utf-8")
     sys.stdout.buffer.write(raw)
     sys.stdout.buffer.flush()
+
+
+def _ok(payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, indent=2)}],
+        "isError": False,
+    }
 
 
 def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -139,17 +226,37 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if arguments.get("open_browser", False) and res.get("url"):
             codex_bridge.open_in_browser(res["url"])
         res["embed_hint"] = (
-            "在 Codex Desktop 中请使用内置浏览器 (iab) 打开此 url 并调用 visibility.set(true) 显示在侧边栏，以将树问直接嵌入 Codex 窗口。"
+            "若 live_listeners > 0 则右侧树问已实时更新，无需重新打开；否则请在 Codex 内置浏览器 (iab) 打开此 url 并调用 visibility.set(true)。"
         )
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": json.dumps(res, ensure_ascii=False, indent=2),
-                }
-            ],
-            "isError": False,
+        return _ok(res)
+
+    if name == "append_node_to_shuwen":
+        tid = urllib.parse.quote(str(arguments.get("tree_id") or "active"), safe="")
+        payload: dict[str, Any] = {
+            "query": arguments.get("query", ""),
+            "content": arguments.get("content", ""),
+            "focus": bool(arguments.get("focus", True)),
         }
+        if arguments.get("parent_id"):
+            payload["parent_id"] = str(arguments["parent_id"])
+        if arguments.get("title"):
+            payload["title"] = str(arguments["title"])
+        res = _http_json("POST", f"/api/companion/trees/{tid}/nodes", payload)
+        return _ok(res)
+
+    if name == "get_active_shuwen_node":
+        return _ok(_http_json("GET", "/api/companion/active"))
+
+    if name == "get_shuwen_node_context":
+        tid = urllib.parse.quote(str(arguments.get("tree_id") or ""), safe="")
+        nid = urllib.parse.quote(str(arguments.get("node_id") or ""), safe="")
+        return _ok(_http_json("GET", f"/api/companion/trees/{tid}/node/{nid}"))
+
+    if name == "focus_shuwen_node":
+        payload = {"node_id": str(arguments.get("node_id") or "")}
+        if arguments.get("tree_id"):
+            payload["tree_id"] = str(arguments["tree_id"])
+        return _ok(_http_json("POST", "/api/companion/focus", payload))
 
     if name == "import_codex_session_to_shuwen":
         session_id = str(arguments.get("session_id") or "latest")
@@ -161,31 +268,14 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if arguments.get("open_browser", False) and res.get("url"):
             codex_bridge.open_in_browser(res["url"])
         res["embed_hint"] = (
-            "在 Codex Desktop 中请使用内置浏览器 (iab) 打开此 url 并调用 visibility.set(true) 显示在侧边栏，以将树问直接嵌入 Codex 窗口。"
+            "若 live_listeners > 0 则右侧树问已实时更新；否则请在 Codex 内置浏览器 (iab) 打开此 url 并调用 visibility.set(true)。"
         )
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": json.dumps(res, ensure_ascii=False, indent=2),
-                }
-            ],
-            "isError": False,
-        }
+        return _ok(res)
 
     if name == "list_codex_sessions":
-        limit = int(arguments.get("limit", 15) or 15)
-        limit = max(1, min(limit, 50))
+        limit = max(1, min(int(arguments.get("limit", 15) or 15), 50))
         sessions = codex_bridge.list_codex_sessions(limit=limit)
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": json.dumps({"sessions": sessions}, ensure_ascii=False, indent=2),
-                }
-            ],
-            "isError": False,
-        }
+        return _ok({"sessions": sessions})
 
     return {
         "content": [{"type": "text", "text": f"未知工具: {name}"}],
