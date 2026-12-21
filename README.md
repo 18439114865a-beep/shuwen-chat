@@ -1,6 +1,14 @@
 # 树问（Shuwen）· 树状分支 AI 对话 & Codex 桥接工具
 
-一个**零第三方依赖、单文件前端 + 轻量本地桥接服务**的树状分支对话工具（Branching Chat）：让你在一个对话里随时点击任意历史回答开出新分支追问，不同分支上下文完全隔离；同时支持无缝联动 **OpenAI Codex Desktop / CLI** 与 **[codex-lb](https://github.com/Soju06/codex-lb)**、**Ollama** 或任意 **OpenAI 兼容 API**。
+一个**零第三方依赖、单文件前端 + 轻量本地桥接服务**的树状分支对话工具（Branching Chat）：让你在一个对话里随时点击任意历史回答开出新分支追问，不同分支上下文完全隔离；支持无缝联动 **OpenAI Codex Desktop / CLI**，**强烈建议配合 [codex-lb](https://github.com/Soju06/codex-lb) 使用**（也兼容任意 OpenAI 兼容 API 或本地 Ollama）。
+
+> [!TIP]
+> **为什么推荐配合 `codex-lb` 使用？**
+> 1. **免额外 API Key**：直接复用你已有的 ChatGPT Plus / Pro 订阅与多账号额度池，开箱即用；
+> 2. **完整功能体验**：自动拉取实时模型列表、支持树级 `prompt_cache_key` 粘性前缀缓存降延迟、支持 `gpt-4o-transcribe` 高精度语音转文字与 `Fast` 档位；
+> 3. **与 Codex 无缝衔接**：在 Codex 对话中一键转入树问后，继续追问仍走同一套模型与账号池。
+>
+> 如果没有安装 `codex-lb`，也可以在右上角「模型设置」中填入自己的 OpenAI / DeepSeek / OpenRouter API Key 或连接本地 Ollama 使用。
 
 ```text
 问一个主题（AI 的回答拆成了 A、B、C 三个部分）
@@ -28,16 +36,10 @@
 
 ---
 
-## 快速开始（按需任选一种模式）
+## 快速开始（最推荐配合 `codex-lb`，也支持任意 API）
 
-### 模式 1：纯单文件使用（无需 Python / 无需 `codex-lb`）
-适合直接连接支持浏览器跨域的 OpenAI 兼容 API（如 OpenRouter、DeepSeek、多数 API 网关等）：
-1. 直接双击浏览器打开 `shuwen.html`。
-2. 点击右上角 **模型设置**，填写 `接口地址`、`模型名称`、`API 密钥`（密钥仅存在当前页面内存，刷新清除）。
-3. 开始树状追问。
-
-### 模式 2：本地服务 + 任意 OpenAI API / Ollama / `codex-lb`（推荐）
-适合需要绕开浏览器 CORS 限制，或需要「导入 Codex 对话 / Skill 联动」的场景（要求 Python 3.10+）：
+### 模式 1：配合 `codex-lb` 本地运行（最推荐，开箱即用免 API Key）
+先确保本机已运行 **[codex-lb](https://github.com/Soju06/codex-lb)**（默认 `http://127.0.0.1:2455`），然后启动树问本地服务（要求 Python 3.10+）：
 
 ```bash
 # 1) 配合 codex-lb（默认反代 http://127.0.0.1:2455，本地免 API Key）
@@ -55,6 +57,12 @@ python server.py --upstream none
 也可以直接用内置启动脚本：
 - **Windows**：`powershell -ExecutionPolicy Bypass -File scripts/start.ps1`（停止：`scripts/stop.ps1`）
 - **macOS / Linux**：`bash scripts/start.sh`
+
+### 模式 2：纯单文件使用（无需 Python / 无需 `codex-lb`）
+适合直接连接支持浏览器跨域的 OpenAI 兼容 API（如 OpenRouter、DeepSeek、多数 API 网关等）：
+1. 直接双击浏览器打开 `shuwen.html`。
+2. 点击右上角 **模型设置**，填写 `接口地址`、`模型名称`、`API 密钥`（密钥仅存在当前页面内存，刷新清除）。
+3. 开始树状追问。
 
 ### 模式 3：安装 Codex 全局 Skill（在 Codex 对话里一句话唤起树问）
 
