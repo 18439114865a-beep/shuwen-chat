@@ -13,8 +13,13 @@ $logErr = Join-Path $rootDir 'server-error.log'
 
 function Test-HttpOk([string]$TargetUrl) {
     try {
-        $resp = Invoke-WebRequest -Uri $TargetUrl -UseBasicParsing -TimeoutSec 2
-        return ($resp.StatusCode -ge 200 -and $resp.StatusCode -lt 300)
+        $req = [System.Net.WebRequest]::Create($TargetUrl)
+        $req.Proxy = $null
+        $req.Timeout = 2000
+        $resp = $req.GetResponse()
+        $code = [int]$resp.StatusCode
+        $resp.Close()
+        return ($code -ge 200 -and $code -lt 300)
     } catch {
         return $false
     }
@@ -61,6 +66,20 @@ if (-not (Test-HttpOk $healthUrl)) {
     }
 }
 
+$openUrl = $url
+try {
+    $req = [System.Net.WebRequest]::Create("$url/api/codex/sync-latest")
+    $req.Proxy = $null
+    $req.Timeout = 3000
+    $resp = $req.GetResponse()
+    $sr = New-Object System.IO.StreamReader($resp.GetResponseStream())
+    $json = $sr.ReadToEnd() | ConvertFrom-Json
+    $sr.Close(); $resp.Close()
+    if ($json.tree.serverId) {
+        $openUrl = "$url/?tree=$($json.tree.serverId)"
+    }
+} catch {}
+
 if (-not $NoOpen) {
-    Start-Process $url
+    Start-Process $openUrl
 }

@@ -162,6 +162,51 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
         )
         self.prune_staged(keep=60)
 
+    @staticmethod
+    def _turn_sig(query: Any, answer: Any) -> tuple[str, str]:
+        return (str(query or "").strip()[:200], str(answer or "").strip()[:200])
+
+    @classmethod
+    def _backfill_missing_turns(cls, tree: dict[str, Any], turns: list[tuple[str, str]]) -> int:
+        nodes = tree.get("nodes") or {}
+        root_id = tree.get("rootId")
+        if not root_id or root_id not in nodes:
+            return 0
+        sig_to_id = {
+            cls._turn_sig(n.get("query"), n.get("content")): nid
+            for nid, n in nodes.items()
+            if n.get("parentId")
+        }
+        cursor = root_id
+        added = 0
+        now_ms = int(time.time() * 1000)
+        for tq, ta in turns:
+            tq_s, ta_s = str(tq or "").strip(), str(ta or "").strip()
+            if not tq_s or not ta_s:
+                continue
+            sig = cls._turn_sig(tq_s, ta_s)
+            if sig in sig_to_id:
+                cursor = sig_to_id[sig]
+                continue
+            _, _, clean_t = codex_watcher.extract_citation(tq_s)
+            nid = str(uuid.uuid4())
+            nodes[nid] = {
+                "id": nid,
+                "parentId": cursor,
+                "query": tq_s,
+                "content": ta_s,
+                "title": _short_title(clean_t),
+                "children": [],
+                "createdAt": now_ms + added,
+            }
+            nodes[cursor].setdefault("children", []).append(nid)
+            sig_to_id[sig] = nid
+            cursor = nid
+            added += 1
+        if added:
+            tree["selectedId"] = cursor
+        return added
+
     def prune_staged(self, keep: int = 60) -> None:
         files = sorted(
             self.staged_dir.glob("*.json"),
@@ -204,18 +249,27 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
                 parent_hint = str(self.active_state.get("node_id") or "")
                 tree = self.load_tree(target_tid) if target_tid else None
 
+            all_turns = ev.get("all_turns") if isinstance(ev.get("all_turns"), list) else []
             if tree is not None:
                 nodes = tree.get("nodes") or {}
+                backfilled = self._backfill_missing_turns(tree, all_turns[:-1]) if len(all_turns) > 1 else 0
                 pid = parent_hint if parent_hint in nodes else next((k for k in nodes if parent_hint and k.startswith(parent_hint)), None)
                 pid = pid or tree.get("selectedId") or tree.get("rootId")
-                new_id = str(uuid.uuid4())
-                new_node = {"id": new_id, "parentId": pid, "query": query, "content": answer, "title": title, "children": [], "createdAt": int(time.time() * 1000)}
-                nodes[new_id] = new_node
-                nodes[pid].setdefault("children", []).append(new_id)
+                existing_cur = next((k for k, n in nodes.items() if n.get("parentId") and self._turn_sig(n.get("query"), n.get("content")) == self._turn_sig(query, answer)), None)
+                if existing_cur:
+                    new_id, new_node = existing_cur, nodes[existing_cur]
+                else:
+                    new_id = str(uuid.uuid4())
+                    new_node = {"id": new_id, "parentId": pid, "query": query, "content": answer, "title": title, "children": [], "createdAt": int(time.time() * 1000)}
+                    nodes[new_id] = new_node
+                    nodes[pid].setdefault("children", []).append(new_id)
                 tree["selectedId"] = new_id
-                self.active_state = {"tree_id": target_tid, "tree_name": tree.get("name", ""), "node_id": new_id, "node_title": title, "query": query, "content": answer, "path": _extract_path(tree, new_id), "updated_at": time.time()}
+                self.active_state = {"tree_id": target_tid, "tree_name": tree.get("name", ""), "node_id": new_id, "node_title": new_node.get("title", title), "query": query, "content": answer, "path": _extract_path(tree, new_id), "updated_at": time.time()}
                 self.save_tree(target_tid, tree)
-                ev_payload = {"type": "node_appended", "tree_id": target_tid, "parent_id": pid, "node": new_node, "focus": True, "source": "auto"}
+                if backfilled:
+                    ev_payload = {"type": "tree_opened", "tree_id": target_tid, "tree": tree, "focus_node_id": new_id, "source": "auto"}
+                else:
+                    ev_payload = {"type": "node_appended", "tree_id": target_tid, "parent_id": pid, "node": new_node, "focus": True, "source": "auto"}
             elif not sid and target_tid and target_tid == self.active_state.get("tree_id") and parent_hint:
                 new_id = str(uuid.uuid4())
                 new_node = {"id": new_id, "parentId": parent_hint, "query": query, "content": answer, "title": title, "children": [], "createdAt": int(time.time() * 1000)}
@@ -223,13 +277,16 @@ class ShuwenHTTPServer(ThreadingHTTPServer):
                 ev_payload = {"type": "node_appended", "tree_id": target_tid, "parent_id": parent_hint, "node": new_node, "focus": True, "source": "auto"}
             else:
                 stage_id = uuid.uuid4().hex[:12]
-                tree = codex_bridge.spec_to_tree({"name": str(ev.get("session_title") or title), "nodes": [{"title": title, "query": query, "content": answer, "selected": True}]})
-                tree["serverId"] = stage_id
+                turns_to_use = all_turns if all_turns else [(query, answer)]
+                root_id = str(uuid.uuid4())
+                tree = {"name": str(ev.get("session_title") or title), "rootId": root_id, "selectedId": root_id, "serverId": stage_id, "nodes": {root_id: {"id": root_id, "parentId": None, "query": None, "content": "", "title": "起点", "children": []}}}
                 if sid:
                     tree["codexSessionId"] = sid
+                self._backfill_missing_turns(tree, turns_to_use)
                 sel_id = tree["selectedId"]
+                sel_node = tree["nodes"][sel_id]
                 self.save_tree(stage_id, tree)
-                self.active_state = {"tree_id": stage_id, "tree_name": tree["name"], "node_id": sel_id, "node_title": title, "query": query, "content": answer, "path": _extract_path(tree, sel_id), "updated_at": time.time()}
+                self.active_state = {"tree_id": stage_id, "tree_name": tree["name"], "node_id": sel_id, "node_title": sel_node.get("title", title), "query": sel_node.get("query"), "content": sel_node.get("content", ""), "path": _extract_path(tree, sel_id), "updated_at": time.time()}
                 ev_payload = {"type": "tree_opened", "tree_id": stage_id, "tree": tree, "focus_node_id": sel_id, "source": "auto"}
         self.broadcast_event(ev_payload)
 
@@ -748,6 +805,37 @@ class ShuwenHandler(BaseHTTPRequestHandler):
             server.save_tree(stage_id, tree)
         self._send_json(200, tree)
 
+    def _handle_sync_latest_codex(self) -> None:
+        server: ShuwenHTTPServer = self.server  # type: ignore[assignment]
+        sessions = codex_bridge.list_codex_sessions(limit=15)
+        picked = None
+        for s in sessions:
+            try:
+                sid, title, path = codex_bridge.find_rollout_file(s["id"])
+                turns = codex_watcher.parse_completed_turns(path)
+                if turns:
+                    picked = (sid, title, turns)
+                    break
+            except Exception:
+                continue
+        if not picked:
+            self._send_json(404, {"error": "未找到包含有效问答的 Codex 对话"})
+            return
+        sid, title, turns = picked
+        with server.state_lock:
+            tid, tree = server.find_tree_for_session(sid)
+            if tree is None:
+                tid = uuid.uuid4().hex[:12]
+                root_id = str(uuid.uuid4())
+                tree = {"name": title or _short_title(turns[0][0]), "rootId": root_id, "selectedId": root_id, "serverId": tid, "codexSessionId": sid, "nodes": {root_id: {"id": root_id, "parentId": None, "query": None, "content": "", "title": "起点", "children": []}}}
+            added = server._backfill_missing_turns(tree, turns)
+            sel_id = tree.get("selectedId") or tree["rootId"]
+            sel_node = tree["nodes"].get(sel_id, {})
+            server.save_tree(tid, tree)
+            server.active_state = {"tree_id": tid, "tree_name": tree.get("name", ""), "node_id": sel_id, "node_title": sel_node.get("title", ""), "query": sel_node.get("query"), "content": sel_node.get("content", ""), "path": _extract_path(tree, sel_id), "updated_at": time.time()}
+        server.broadcast_event({"type": "tree_opened", "tree_id": tid, "tree": tree, "focus_node_id": sel_id, "source": "sync"})
+        self._send_json(200, {"tree": tree, "added": added, "total_turns": len(turns)})
+
     def do_OPTIONS(self) -> None:  # noqa: N802
         path = urlsplit(self.path).path
         if path.startswith("/api/"):
@@ -802,6 +890,9 @@ class ShuwenHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/trees/staged/"):
             stage_id = path[len("/api/trees/staged/") :].strip("/")
             self._handle_get_staged(stage_id)
+            return
+        if path == "/api/codex/sync-latest":
+            self._handle_sync_latest_codex()
             return
         if path == "/api/codex/sessions":
             self._handle_codex_sessions(parsed.query)

@@ -69,6 +69,17 @@ def parse_completed_turns(rollout_path: Path) -> list[tuple[str, str]]:
     return result
 
 
+def _strip_codex_wrappers(text: str) -> str:
+    """Remove Codex UI injected file/chat reference headers for cleaner node titles."""
+    s = (text or "").strip()
+    if s.startswith(("# Files mentioned by the user:", "## Referenced chats with Codex:")):
+        parts = [p.strip() for p in re.split(r"\n{2,}", s) if p.strip()]
+        for p in reversed(parts):
+            if not p.startswith(("#", "- ", "These are live", "Here is")):
+                return p
+    return s
+
+
 def extract_citation(query: str) -> tuple[str | None, str | None, str]:
     """Extract (tree_id, node_id, clean_title_source) from user query if cited."""
     q = (query or "").strip()
@@ -76,9 +87,9 @@ def extract_citation(query: str) -> tuple[str | None, str | None, str]:
     if m:
         cleaned = CITE_RE.sub("", q).strip()
         cleaned = re.sub(r"^(我的追问|追问|针对此节点|请回答)[:：]\s*", "", cleaned).strip()
-        return m.group(1), m.group(2), cleaned or q
+        return m.group(1), m.group(2), _strip_codex_wrappers(cleaned or q)
     cleaned = re.sub(r"^(@树|@shuwen)\s*[:：]?\s*", "", q, flags=re.IGNORECASE).strip()
-    return None, None, cleaned or q
+    return None, None, _strip_codex_wrappers(cleaned or q)
 
 
 class CodexAutoWatcher:
@@ -182,8 +193,9 @@ class CodexAutoWatcher:
             sid = m.group(1) if m else p.stem
             titles = codex_bridge._load_session_titles()
             session_title = titles.get(sid, {}).get("title") or ""
-            for query, answer in turns[prev_count:]:
+            for idx_offset, (query, answer) in enumerate(turns[prev_count:]):
                 cited_tid, cited_nid, clean_q = extract_citation(query)
+                turn_upto = prev_count + idx_offset + 1
                 with self._lock:
                     self.synced_count += 1
                     self.last_session_id = sid
@@ -195,6 +207,7 @@ class CodexAutoWatcher:
                             "query": query,
                             "title_source": clean_q,
                             "answer": answer,
+                            "all_turns": turns[:turn_upto],
                             "cited_tree_id": cited_tid,
                             "cited_node_id": cited_nid,
                         }

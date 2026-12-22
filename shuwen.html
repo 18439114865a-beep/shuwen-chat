@@ -446,9 +446,11 @@ SOFTWARE.
 header{height:66px;flex:none;border-bottom:1px solid var(--rule);padding:0 20px}header strong{font:700 22px SimSun,serif;letter-spacing:2px}#logo{background:var(--teal);display:grid;place-items:center;width:34px;height:34px;border-radius:11px;color:white}#logo svg{transform:rotate(180deg);width:23px;height:23px}#books{overflow:hidden;text-overflow:ellipsis;border:0;border-left:1px solid var(--rule);padding:3px 14px 3px 15px;margin-left:9px;max-width:36vw;font-weight:600;background:white;border-radius:0}#status{margin-right:6px}
 main{min-height:0;flex:1;display:flex;position:relative}aside{width:var(--rail);background:var(--paper);border-right:1px solid var(--rule);display:flex;flex-direction:column;padding:21px 15px 14px;gap:13px;flex:none}h2{margin:0;font-size:16px}aside h2{padding-left:7px}aside footer{padding:12px 6px 0;border-top:1px solid var(--rule);justify-content:space-between}
 #tree{flex:1;overflow:auto;position:relative;scrollbar-width:thin;padding-bottom:16px}#tree>svg{position:absolute;top:0;left:0;pointer-events:none}
-.node{display:flex;width:100%;min-width:var(--min);height:49px;padding:0 11px 0 var(--p);justify-content:flex-start;text-align:left;gap:11px;position:relative;z-index:1}
-.node .dot{height:10px;width:10px;background:white;border:2px solid #95a9a8;border-radius:50%;flex:none}.node.path .dot{background:#2c9787;border-color:#2c9787}.node.on .dot{background:var(--teal);border-color:white;box-shadow:0 0 0 2px var(--teal)}
-.node.on{color:#005e52;font-weight:600}.node.on:before,.node:hover:before{content:"";position:absolute;z-index:-1;inset:3px 0 3px calc(var(--p) - 11px);border-radius:10px;background:var(--pale)}.node:hover{background:none}.node:hover:not(.on):before{background:#e6eeeb}.node span{overflow:hidden;text-overflow:ellipsis}.node small{margin-left:auto;color:#728583;font:12px Consolas,monospace}.node.on small{color:var(--teal)}
+.node-row{display:flex;align-items:center;width:100%;min-width:var(--min);height:49px;position:relative;z-index:1}
+.node-row.on:before,.node-row:hover:before{content:"";position:absolute;z-index:-1;inset:3px 0 3px calc(var(--p) - 11px);border-radius:10px;background:var(--pale)}.node-row:hover:not(.on):before{background:#e6eeeb}
+.node{flex:1;min-width:0;display:flex;height:100%;padding:0 4px 0 var(--p);justify-content:flex-start;text-align:left;gap:11px;background:none!important}
+.node .dot{height:10px;width:10px;background:white;border:2px solid #95a9a8;border-radius:50%;flex:none}.node-row.path .dot{background:#2c9787;border-color:#2c9787}.node-row.on .dot{background:var(--teal);border-color:white;box-shadow:0 0 0 2px var(--teal)}
+.node-row.on .node{color:#005e52;font-weight:600}.node span{overflow:hidden;text-overflow:ellipsis}.node small{margin-left:auto;color:#728583;font:12px Consolas,monospace}.node-row.on small{color:var(--teal)}
 #screen{flex:1;min-width:0;display:flex;flex-direction:column}#line{padding:12px 24px;border-bottom:1px solid var(--rule);font-size:13px;min-height:55px}#line button{padding:5px 7px}#current{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#line small{white-space:nowrap}
 #thread{flex:1;overflow:auto;padding:0 5%;scrollbar-width:thin;scroll-padding:20px}
 #thread article,.compose{width:100%;max-width:790px;margin:auto}
@@ -486,10 +488,12 @@ dialog{width:min(440px,95vw);border:none;border-radius:20px;padding:24px;color:i
 .pbox.on::after,.pin-btn.on .pbox::after{content:"";position:absolute;left:3px;top:0;width:4px;height:8px;border:solid #fff;border-width:0 1.8px 1.8px 0;transform:rotate(45deg)}
 .pin-btn{border:1px solid var(--rule)!important;background:white!important;color:var(--sub)!important;gap:5px!important}
 .pin-btn.on{border-color:var(--teal)!important;background:#e6f6f5!important;color:var(--teal)!important;font-weight:600}
-.node .npin{margin-left:6px;width:14px;height:14px;border:1.5px solid #96adaa;border-radius:2px;background:white;position:relative;flex:none;opacity:.55;transition:opacity .12s,border-color .12s}
-.node:hover .npin,.node.on .npin,.node .npin.on{opacity:1;border-color:var(--teal)}
-.node .npin.on{background:var(--teal);border-color:var(--teal)}
-.node .npin.on::after{content:"";position:absolute;left:3.5px;top:.5px;width:4px;height:8px;border:solid #fff;border-width:0 1.8px 1.8px 0;transform:rotate(45deg)}
+.npin-btn{width:40px;height:42px;flex:none;padding:0;margin-right:2px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:none}
+.npin-btn:hover{background:#d7ece8}
+.npin-btn .pbox{width:15px;height:15px;opacity:.6;transition:opacity .12s,border-color .12s}
+.node-row:hover .npin-btn .pbox,.node-row.on .npin-btn .pbox,.npin-btn.on .pbox{opacity:1;border-color:var(--teal)}
+.npin-btn.on .pbox{border-color:var(--teal);background:var(--teal)}
+.npin-btn.on .pbox::after{content:"";position:absolute;left:4px;top:.5px;width:4px;height:8.5px;border:solid #fff;border-width:0 1.8px 1.8px 0;transform:rotate(45deg)}
 .cite-btn{border-color:var(--teal)!important;color:var(--teal)!important;background:#f2fbfa!important;font-weight:500}
 .cite-btn:hover{background:#dff5f3!important}
 @keyframes shuwenPulse{0%{box-shadow:0 0 0 0 #0e8a8a66;background:#e6f6f5}60%{box-shadow:0 0 0 10px #0e8a8a00;background:#f2fbfa}100%{box-shadow:none;background:transparent}}
@@ -505,7 +509,7 @@ dialog{width:min(440px,95vw);border:none;border-radius:20px;padding:24px;color:i
 @media(min-height:740px) and (min-width:801px){article{padding:18px 1px 16px}}
 @media(max-height:680px){header{height:49px}}
 </style>
-<header class="bar"><span id="logo" data-i="GitFork"></span><strong>树问</strong><select id="books" aria-label="切换对话"></select><button id="importCodex" data-i="GitBranch" title="从本机 Codex 对话导入为树"><span class="txt">导入 Codex</span></button><div class="grow"></div><button id="autoBtn" hidden type="button" title="自动监听 Codex 会话日志并零延迟长树（点击可开启或暂停）">自动长树 · 开</button><span id="liveBadge" hidden title="与本地 Codex 伴侣服务的实时同步状态">离线</span><button id="more" data-i="Ellipsis" title="管理对话、导入与导出"></button></header>
+<header class="bar"><span id="logo" data-i="GitFork"></span><strong>树问</strong><select id="books" aria-label="切换对话"></select><button id="syncLatest" data-i="Undo2" title="同步并补齐当前最新 Codex 对话的全部节点"><span class="txt">补齐当前</span></button><button id="importCodex" data-i="GitBranch" title="从本机 Codex 历史对话导入为树"><span class="txt">导入 Codex</span></button><div class="grow"></div><button id="autoBtn" hidden type="button" title="自动监听 Codex 会话日志并零延迟长树（点击可开启或暂停）">自动长树 · 开</button><span id="liveBadge" hidden title="与本地 Codex 伴侣服务的实时同步状态">离线</span><button id="more" data-i="Ellipsis" title="管理对话、导入与导出"></button></header>
 <main><div id="shade"></div><aside><div class="bar"><h2>对话树</h2><small id="count" class="grow"></small><button id="locate" title="定位当前节点" data-i="Focus"></button><button id="hide" title="收起" data-i="X"></button></div>
 <label class="bar find"><span data-i="Search"></span><input id="filter" class="grow" type="search" placeholder="搜索问题或回答" aria-label="搜索当前对话"></label><div id="matches" hidden></div><div id="tree"></div><footer class="bar"><small id="saved">保存在此浏览器</small><button id="backup" data-i="Download">导出整棵树</button></footer></aside>
 <section id="screen"><div class="bar" id="line"><button id="panel" data-i="PanelLeft" title="切换对话树"></button><span id="current" class="grow"></span><small id="depth"></small><button id="pinTop" class="pin-btn" type="button" title="勾选加入/移出引用篮（多选节点后回 Codex 敲 @树 问题）"><i class="pbox"></i><span>引用</span></button><button id="citeTop" class="cite-btn" type="button" title="备用：复制当前节点引用标签">复制标签</button><button id="rename" title="重命名节点" data-i="Pencil"></button><button id="prune" title="删除此分支" data-i="Trash2"></button></div>
@@ -571,10 +575,12 @@ function tree(){
  for(const [n,d] of rows){
  const [x,y]=coords.get(n.id);w=Math.max(w,x+135);
  if(d){const [a,b]=coords.get(n.parentId),line='M'+a+' '+b+'V'+(x===a?y:(y-11)+'q0 11 11 11H'+x);if(active.has(n.id))on+=line;else off+=line}
- const b=el('button','node'+(active.has(n.id)?' path':'')+(n===here()?' on':''));b.dataset.nid=n.id;b.style.setProperty('--p',x-5+'px');b.style.setProperty('--min',x+135+'px');b.append(el('i','dot'),el('span','',d?n.title:'起点'));b.title=n.query||'从这里开始新的话题';b.onclick=()=>choose(n.id);
+ const row=el('div','node-row'+(active.has(n.id)?' path':'')+(n===here()?' on':''));row.dataset.nid=n.id;row.style.setProperty('--p',x-5+'px');row.style.setProperty('--min',x+160+'px');
+ const b=el('button','node');b.type='button';b.append(el('i','dot'),el('span','',d?n.title:'起点'));b.title=n.query||'从这里开始新的话题';b.onclick=()=>choose(n.id);
  if(n.children.length>1){const count=el('small','bar',String(n.children.length));count.insertAdjacentHTML('afterbegin',I.GitBranch);b.append(count)}
- if(d){const pinOn=typeof isPinned==='function'&&isPinned(t,n.id);const np=el('i','npin'+(pinOn?' on':''));np.title=pinOn?'取消引用':'勾选加入引用篮（支持跨分支/跨树多选）';np.onclick=e=>{e.stopPropagation();if(typeof togglePin==='function')togglePin(t,n)};b.append(np)}
- box.append(b)
+ row.append(b);
+ if(d){const pinOn=typeof isPinned==='function'&&isPinned(t,n.id);const np=el('button','npin-btn'+(pinOn?' on':''));np.type='button';np.append(el('i','pbox'));np.title=pinOn?'取消引用':'勾选加入引用篮（支持跨分支/跨对话）';np.onclick=e=>{e.stopPropagation();if(typeof togglePin==='function')togglePin(t,n)};row.append(np)}
+ box.append(row)
  }
  svg.setAttribute('width',w);svg.setAttribute('height',rows.length*49);svg.innerHTML='<path d="'+off+'" fill="none" stroke="#bdceca" stroke-width="1.5"/><path d="'+on+'" fill="none" stroke="#168c79" stroke-width="2"/>';box.prepend(svg);
  $('count').textContent=(rows.length-1)+' 轮';
@@ -591,7 +597,7 @@ function search(){
  if(!box.childElementCount)box.append(el('small','','没有找到匹配的问答。'))
 }
 $('filter').oninput=search;
-function locate(){document.querySelector('.node.on')?.scrollIntoView({block:'nearest',inline:'nearest'})}
+function locate(){document.querySelector('.node-row.on')?.scrollIntoView({block:'nearest',inline:'nearest'})}
 function choose(id){$('filter').value='';t.selectedId=id;if(mobile())main.classList.remove('show');render()}
 function render(){
  save();$('books').replaceChildren(...data.trees.map((v,i)=>new Option(v.name,i)));$('books').value=data.index;
@@ -712,7 +718,7 @@ function flashTarget(nodeId){
  requestAnimationFrame(()=>{
   const card=document.querySelector('article[data-nid="'+nodeId+'"]');
   if(card){card.scrollIntoView({behavior:'smooth',block:'center'});card.classList.remove('pulse-hi');void card.offsetWidth;card.classList.add('pulse-hi')}
-  const treeEl=$('tree')?.querySelector('.node[data-nid="'+nodeId+'"]')||$('tree')?.querySelector('.node.on');
+  const treeEl=$('tree')?.querySelector('.node-row[data-nid="'+nodeId+'"]')||$('tree')?.querySelector('.node-row.on');
   if(treeEl){treeEl.scrollIntoView({behavior:'smooth',block:'center'});treeEl.classList.remove('pulse-hi');void treeEl.offsetWidth;treeEl.classList.add('pulse-hi')}
  });
 }
@@ -754,7 +760,10 @@ function handleLiveEvent(msg){
     return;
    }
    const book=data.trees[idx],pid=msg.parent_id||book.selectedId||book.rootId;
-   if(!book.nodes[pid])return;
+   if(!book.nodes[pid]){
+    if(msg.tree_id)fetch('/api/trees/staged/'+encodeURIComponent(msg.tree_id)).then(r=>r.ok?r.json():null).then(j=>{if(j){_fromLive=true;try{upsertServerTree(j,msg.node.id)}finally{_fromLive=false}}}).catch(()=>{});
+    return;
+   }
    if(!book.nodes[msg.node.id]){
     book.nodes[msg.node.id]=msg.node;
     if(!book.nodes[pid].children.includes(msg.node.id))book.nodes[pid].children.push(msg.node.id);
@@ -838,16 +847,29 @@ async function toggleAutoFollow(){
   if(r.ok){const j=await r.json();setAutoUi(j.enabled);note(j.enabled?'已开启自动长树：Codex 每轮回答完自动挂到选中节点（0 延迟）':'已暂停自动长树')}
  }catch{note('切换自动长树失败')}
 }
+async function syncLatestCodex(){
+ if(!_isLocalSrv){note('请通过本地树问地址打开');return}
+ try{
+  const r=await fetch('/api/codex/sync-latest');const j=await r.json();
+  if(!r.ok)throw Error(j?.error||('HTTP '+r.status));
+  if(j.tree){_fromLive=true;try{upsertServerTree(j.tree,j.tree.selectedId)}finally{_fromLive=false}}
+  note(j.added?('已补齐 '+j.added+' 个遗漏节点（共 '+j.total_turns+' 轮）'):('当前对话已是最新（共 '+j.total_turns+' 轮）'));
+ }catch(err){note('同步失败：'+err.message)}
+}
 function connectLiveEvents(){
  if(!_isLocalSrv||typeof EventSource==='undefined')return;
  const badge=$('liveBadge');if(badge)badge.hidden=false;
  try{
   _es=new EventSource('/api/events');
-  _es.onopen=()=>{if(badge){badge.classList.add('on');badge.textContent='实时同步'}};
+  _es.onopen=()=>{
+   if(badge){badge.classList.add('on');badge.textContent='实时同步'}
+   if(t?.serverId)fetch('/api/trees/staged/'+encodeURIComponent(t.serverId)).then(r=>r.ok?r.json():null).then(j=>{if(j?.nodes&&Object.keys(j.nodes).length>Object.keys(t.nodes).length){_fromLive=true;try{upsertServerTree(j,j.selectedId)}finally{_fromLive=false}}}).catch(()=>{});
+  };
   _es.onerror=()=>{if(badge){badge.classList.remove('on');badge.textContent='重连中'}};
   _es.addEventListener('shuwen',ev=>{try{handleLiveEvent(JSON.parse(ev.data))}catch{}});
  }catch{}
 }
+if($('syncLatest'))$('syncLatest').onclick=syncLatestCodex;
 if($('autoBtn'))$('autoBtn').onclick=toggleAutoFollow;
 if($('pinTop'))$('pinTop').onclick=()=>togglePin(t,here());
 if($('citeTop'))$('citeTop').onclick=()=>citeNode(t,here());
