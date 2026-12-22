@@ -78,7 +78,10 @@ try {
     if ($json.tree.serverId) {
         $openUrl = "$url/?tree=$($json.tree.serverId)"
     }
-} catch {}
+    Write-Host "树问已就绪（共 $($json.total_turns) 轮，补齐 $($json.added) 个节点）：$openUrl"
+} catch {
+    Write-Host "树问已就绪：$openUrl"
+}
 
 if (-not $NoOpen) {
     Start-Process $openUrl
